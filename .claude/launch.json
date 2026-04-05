@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "palantir-mock",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "uvicorn", "palantir_integration.mock_server:app", "--host", "0.0.0.0", "--port", "8000", "--reload"],
+      "port": 8000
+    },
+    {
+      "name": "starlink-sim",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["scripts/starlink_standalone.py", "--headless"],
+      "port": 8211
+    }
+  ]
+}

@@ -1,25 +1,92 @@
-# Project Starlink — Isaac Sim 5.1.0 + Pegasus v5.1.0
-# Base: NVIDIA Isaac Sim NGC container
+# ==============================================================================
+# Project Starlink — Dockerfile
+# Isaac Sim 5.1.0 + ROS 2 Humble + Pegasus v5.1.0
+# ==============================================================================
+# Base: NVIDIA Isaac Sim 5.1.0 NGC container (Ubuntu 22.04, Python 3.11, Kit 107.3)
+# Runtime: Docker Engine in WSL2 with nvidia-container-toolkit (NOT Docker Desktop)
+# GPU: RTX 4090 (NVIDIA Driver 581.95+)
+# ==============================================================================
 FROM nvcr.io/nvidia/isaac-sim:5.1.0
 
 LABEL maintainer="Mel Torres <mel@helioviews.ai>"
 LABEL description="Project Starlink: Autonomous drone fleet for data center thermal monitoring"
+LABEL version="0.1.0"
 
-# System dependencies
+# Avoid interactive prompts during package installation
+ENV DEBIAN_FRONTEND=noninteractive
+
+# ==============================================================================
+# System Dependencies
+# ==============================================================================
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     curl \
+    wget \
+    vim \
+    tree \
+    software-properties-common \
+    locales \
+    gnupg2 \
+    lsb-release \
+    && locale-gen en_US en_US.UTF-8 \
+    && update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
 
-# Python dependencies
+ENV LANG=en_US.UTF-8
+
+# ==============================================================================
+# ROS 2 Humble Hawksbill
+# ==============================================================================
+# Add ROS 2 apt repository
+RUN curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
+    -o /usr/share/keyrings/ros-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] \
+    http://packages.ros.org/ros2/ubuntu $(. /etc/os-release && echo $UBUNTU_CODENAME) main" \
+    | tee /etc/apt/sources.list.d/ros2.list > /dev/null
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ros-humble-ros-base \
+    ros-humble-rmw-fastrtps-cpp \
+    ros-humble-geometry-msgs \
+    ros-humble-sensor-msgs \
+    ros-humble-nav-msgs \
+    ros-humble-std-msgs \
+    ros-humble-tf2-ros \
+    ros-humble-tf2-msgs \
+    python3-colcon-common-extensions \
+    && rm -rf /var/lib/apt/lists/*
+
+# ROS 2 environment
+ENV ROS_DISTRO=humble
+ENV RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+ENV ROS_DOMAIN_ID=0
+
+# ==============================================================================
+# Python Dependencies
+# ==============================================================================
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
-# Copy project
+# ==============================================================================
+# Pegasus Simulator v5.1.0 (installed from local submodule mount)
+# ==============================================================================
+# Pegasus is installed at runtime via volume mount to enable development iteration:
+#   docker compose run starlink bash -c "cd deps/pegasus && pip install -e ."
+# This avoids baking the submodule into the image layer.
+
+# ==============================================================================
+# Project Layout
+# ==============================================================================
 WORKDIR /workspace/starlink
 COPY . .
 
-# Pegasus submodule (installed in editable mode)
-# RUN cd deps/pegasus && pip install -e .
+# Source ROS 2 in every shell
+RUN echo "source /opt/ros/humble/setup.bash" >> /root/.bashrc \
+    && echo "export RMW_IMPLEMENTATION=rmw_fastrtps_cpp" >> /root/.bashrc \
+    && echo "export ROS_DOMAIN_ID=0" >> /root/.bashrc
 
-CMD ["bash"]
+# ==============================================================================
+# Entrypoint
+# ==============================================================================
+ENTRYPOINT ["/bin/bash", "-c"]
+CMD ["source /opt/ros/humble/setup.bash && bash"]

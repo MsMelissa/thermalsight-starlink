@@ -1,7 +1,28 @@
+# ==============================================================================
 # Project Starlink — Python Dependencies
-numpy
-scipy
-httpx
-fastapi
-uvicorn
-ruff
+# ==============================================================================
+# Isaac Sim 5.1.0 and Pegasus are installed separately (NGC container + submodule)
+# These are additional project dependencies.
+# ==============================================================================
+
+# Scientific computing
+numpy>=1.24,<2.0
+scipy>=1.11
+
+# Palantir integration
+httpx>=0.25
+pydantic>=2.0
+
+# Mock server (Palantir fallback)
+fastapi>=0.104
+uvicorn[standard]>=0.24
+
+# Configuration
+pyyaml>=6.0
+
+# Linting & formatting
+ruff>=0.4
+
+# Testing
+pytest>=7.4
+pytest-asyncio>=0.21

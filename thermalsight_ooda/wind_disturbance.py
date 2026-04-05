@@ -6,9 +6,6 @@ noise is added to the base force vector. The PID controller must reject this
 disturbance, providing the "turbulence rejection" experiment metric.
 """
 
-import numpy as np
-
-
 class ACWindZone:
     """Models a single AC unit's wind force cone."""
 
