@@ -1,0 +1,25 @@
+# Server Rack Zones — 12 racks across 3 aisles
+# Placeholder — positions set during Day 4 scene construction
+aisles:
+  - id: 1
+    racks:
+      - {id: A1, row: left, position: [0, 0, 0]}
+      - {id: A2, row: left, position: [0, 0, 0]}
+      - {id: A3, row: right, position: [0, 0, 0]}
+      - {id: A4, row: right, position: [0, 0, 0]}
+  - id: 2
+    racks:
+      - {id: B1, row: left, position: [0, 0, 0]}
+      - {id: B2, row: left, position: [0, 0, 0]}
+      - {id: B3, row: right, position: [0, 0, 0]}
+      - {id: B4, row: right, position: [0, 0, 0]}
+  - id: 3
+    racks:
+      - {id: C1, row: left, position: [0, 0, 0]}
+      - {id: C2, row: left, position: [0, 0, 0]}
+      - {id: C3, row: right, position: [0, 0, 0]}  # Hot rack — trends to 90C
+      - {id: C4, row: right, position: [0, 0, 0]}
+thermal:
+  anomaly_threshold_c: 85
+  warning_threshold_c: 80
+  hot_rack: C3

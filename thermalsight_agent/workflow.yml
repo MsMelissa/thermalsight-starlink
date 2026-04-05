@@ -1,0 +1,7 @@
+# NeMo Agent Toolkit — Fleet Coordinator Workflow
+# Placeholder — configured during Day 9
+# 7 registered tools: get_fleet_status, get_thermal_field, get_ambient_temperature,
+# dispatch_drone_to_rack, compute_optimal_cooling, send_palantir_alert, apply_preemptive_cooling
+name: starlink_fleet_coordinator
+description: LLM-driven fleet dispatch reasoning at 0.2Hz
+tools: []

@@ -1,0 +1,23 @@
+# Project Starlink — Docker Compose
+# Placeholder — will be configured during Day 1 setup
+version: "3.8"
+
+services:
+  starlink:
+    build: .
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=all
+      - ROS_DOMAIN_ID=0
+    volumes:
+      - .:/workspace/starlink
+    ports:
+      - "8000:8000"  # Palantir mock server
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

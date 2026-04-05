@@ -1,0 +1,19 @@
+# Fleet Configuration — Drone-to-aisle assignments
+# Phase 1: drone0 only. Phase 2: all three.
+drones:
+  - id: 0
+    namespace: /drone0
+    assigned_aisle: 1
+    home_position: [0, 0, 1.5]
+  - id: 1
+    namespace: /drone1
+    assigned_aisle: 2
+    home_position: [0, 0, 1.5]
+  - id: 2
+    namespace: /drone2
+    assigned_aisle: 3
+    home_position: [0, 0, 1.5]
+constraints:
+  min_patrol_drones: 1
+  fleet_status_hz: 1.0
+  agent_reasoning_hz: 0.2

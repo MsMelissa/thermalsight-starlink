@@ -1,0 +1,7 @@
+# Project Starlink — Python Dependencies
+numpy
+scipy
+httpx
+fastapi
+uvicorn
+ruff

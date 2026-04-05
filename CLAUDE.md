@@ -1,0 +1,109 @@
+# Project Starlink — CLAUDE.md
+
+## Project Identity
+- Enterprise digital twin: Autonomous drone fleet for Stargate-class data center thermal monitoring
+- Foundation codebase for HelioViews.ai commercial platform
+- Author: Mel Torres | CMU 12-831 graduate + HelioViews.ai founder
+- Built on NVIDIA Isaac Sim 5.1.0 + Pegasus v5.1.0 + Cesium 0.27.0 + NeMo Agent Toolkit 1.5 + Palantir Foundry
+
+## Why Pegasus
+- Isaac Sim's native quadcopter USD is a MESH — it does NOT fly without a dynamics engine
+- Pegasus v5.1.0 provides: thrust model (F = k_f * omega^2), rotor mixing matrix, aerodynamic drag, PhysX force application
+- Our OODABackend extends Pegasus's Backend class to inject OODA decision logic into the physics loop
+- Without Pegasus (or equivalent), drones fall under gravity and do not fly
+- BSD-3 licensed, maintained until 2027, Isaac Sim 5.1.0 compatible
+- Pegasus is infrastructure (like PhysX for physics). Our value is the OODA/NeMo/Palantir stack on top.
+
+## Architecture
+- Isaac Sim 5.1.0 on Ubuntu 22.04 (Docker container via WSL2 on local RTX 4090, or DGX Cloud)
+- NOT using Omniverse Launcher (deprecated October 2025)
+- Install via: pip install isaacsim==5.1.0.0 (Python 3.11 venv) or NGC container nvcr.io/nvidia/isaac-sim:5.1.0
+- Pegasus v5.1.0 cloned as git submodule in deps/
+- Cesium for Omniverse 0.27.0 (requires Kit 107.3, bundled with Isaac Sim 5.1.0)
+- ROS 2 Humble (system install + Isaac Sim internal libs)
+- NeMo Agent Toolkit 1.5.x for LLM-driven fleet coordination
+- Palantir Foundry Developer Tier (real REST API + OAuth 2.0) with FastAPI mock fallback
+- Docker Engine in WSL2 (NOT Docker Desktop) with nvidia-container-toolkit for GPU passthrough
+
+## Version Locks (Do Not Change Without Explicit Discussion)
+- Isaac Sim: 5.1.0 (pip) | Omniverse Kit: 107.3 (bundled) | PhysX: 5.4 (bundled)
+- Pegasus Simulator: v5.1.0 (git tag)
+- Cesium for Omniverse: 0.27.0
+- ROS 2: Humble Hawksbill | Python: 3.11 | Ubuntu: 22.04 LTS
+- NeMo Agent Toolkit: 1.5.x
+- NVIDIA Driver: 581.95+ | GPU: RTX 4090
+
+## NOT Used
+- Omniverse Launcher (deprecated Oct 2025)
+- Isaac Sim 6.0 (Early Developer Release only — not production ready)
+- MEGA Multi-Robot Fleet Blueprint (not yet available — "Notify When Available")
+- OmniDrones (stuck on Isaac Sim 4.1, not compatible)
+- Docker Desktop (licensing restrictions for commercial use)
+
+## Drone Fleet — Phased Approach
+- Phase 1: 1 drone patrolling 1 aisle (validate end-to-end before scaling)
+- Phase 2: 3 drones, 3 aisles (add each drone incrementally after Phase 1 works)
+- Each drone: Iris quadcopter (Pegasus) + camera + RTX LiDAR + IMU
+- Each drone namespaced: /drone0/*, /drone1/*, /drone2/*
+- Pegasus OODABackend handles flight dynamics. ROS2Backend publishes telemetry to WSL2.
+
+## Scene: Mock Stargate Data Center
+- Warehouse environment (Isaac Sim asset or custom USD)
+- 12 server rack USD assets (use NVIDIA USD Search API at build.nvidia.com/nvidia/usdsearch to find realistic racks)
+- Racks visualize temperature via emissive material color (blue -> yellow -> red) driven by Python thermal model
+- AC units with PhysX force field zones (wind disturbance for PID rejection testing)
+- Geospatially placed at Abilene, TX (32.4487N, 99.7331W) via Cesium for Omniverse
+- Ambient temperature sensor on exterior wall (>100F triggers preemptive cooling boost)
+
+## OODA Decision Layers (Three Timescales)
+1. PID Flight Controller (50Hz, reactive): Per-drone position tracking. Cost: J = sum(p_t - p_ref)^2 + lambda(u_t)^2
+2. MPC Thermal Optimizer (on-event, predictive): Per-rack cooling optimization. Cost: J = sum(T_t - T_set)^2 + R(delta_q_t)^2
+3. NeMo Agent (0.2Hz, strategic): Fleet-level mission planning via LLM tool calling. 7 registered tools.
+
+## Palantir Integration
+- Primary: Palantir Foundry Developer Tier (free account) — REST API with OAuth 2.0
+- Ontology: ServerRack, InspectionDrone, ThermalAlert, CoolingAction object types
+- Fallback: FastAPI mock server on localhost:8000
+- Dual-path client tries real Foundry first, falls back to mock automatically
+
+## Thermal Logic
+- 12 racks with independent stochastic thermal models
+- Rack_C3 trends toward 90C after 30s (the "hot rack" for demo narrative)
+- Anomaly threshold: 85C -> triggers INVESTIGATE phase
+- Ambient sensor: if exterior > 100F -> 1.3x cooling multiplier to ALL racks
+- Status levels: normal (<80C), warning (80-85C), anomaly (>85C)
+
+## Wind Disturbance Model
+- AC units modeled as PhysX force cones using set_external_force_and_torque()
+- Force falloff: linear with distance from AC outlet
+- Turbulence: Gaussian noise added to base force vector
+- PID must reject this disturbance — provides "turbulence rejection" experiment
+
+## Success Criteria
+- Trajectory overshoot < 5%
+- Settling time < 2.0s after disturbance
+- Thermal anomaly recall > 95% for temps > 85C
+- OODA loop latency < 20ms (PID layer)
+- Palantir alert latency < 1 second
+- NeMo Agent dispatch accuracy > 90%
+- Isaac Sim RTF > 0.8 with 1 drone, > 0.6 with 3
+
+## Conventions
+- Start every Claude Code session with: "Read CLAUDE.md"
+- Docker-first development (Dockerfile in repo root)
+- Commit at every natural stopping point with descriptive messages
+- ruff format + ruff check on all Python files
+- Log every Claude Code prompt to docs/prompt-log/
+- Prefer runtime verification over assumptions about topic names, message types, file paths
+- Start with 1 drone. Add fleet ONLY after single-drone end-to-end works.
+- Test Palantir real integration early. Fall back to mock immediately if blocked.
+
+## Key Reference Links
+- Isaac Sim 5.1 docs: https://docs.isaacsim.omniverse.nvidia.com/5.1.0/
+- Isaac Sim Python API: https://docs.isaacsim.omniverse.nvidia.com/5.1.0/py/index.html
+- PhysX (Kit 107): https://docs.omniverse.nvidia.com/kit/docs/omni_physics/107.0/dev_guide/pythonapi.html
+- Pegasus: https://pegasussimulator.github.io/PegasusSimulator/
+- Cesium quickstart: https://cesium.com/learn/omniverse/omniverse-quickstart/
+- NeMo Agent Toolkit: https://docs.nvidia.com/nemo/agent-toolkit/latest/
+- Palantir API: https://www.palantir.com/docs/foundry/api-reference
+- USD Search: https://build.nvidia.com/nvidia/usdsearch

@@ -1,0 +1,10 @@
+# Cesium for Omniverse — Georeference Configuration
+# Abilene, TX data center site
+georeference:
+  latitude: 32.4487
+  longitude: -99.7331
+  height: 0.0
+terrain:
+  asset_id: 1  # Cesium World Terrain
+imagery:
+  asset_id: 2  # Bing Maps Aerial

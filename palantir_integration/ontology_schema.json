@@ -1,0 +1,54 @@
+{
+  "objectTypes": [
+    {
+      "apiName": "ServerRack",
+      "primaryKey": "rackId",
+      "properties": {
+        "rackId": "string",
+        "aisle": "integer",
+        "position": "array<double>",
+        "currentTemperature": "double",
+        "status": "string",
+        "lastUpdated": "timestamp"
+      }
+    },
+    {
+      "apiName": "InspectionDrone",
+      "primaryKey": "droneId",
+      "properties": {
+        "droneId": "integer",
+        "assignedAisle": "integer",
+        "currentPhase": "string",
+        "position": "array<double>",
+        "lastUpdated": "timestamp"
+      }
+    },
+    {
+      "apiName": "ThermalAlert",
+      "primaryKey": "alertId",
+      "properties": {
+        "alertId": "string",
+        "rackId": "string",
+        "droneId": "integer",
+        "temperature": "double",
+        "optimalCoolingRate": "double",
+        "mpcCostValue": "double",
+        "ambientTemperatureF": "double",
+        "timestamp": "timestamp",
+        "acknowledged": "boolean"
+      }
+    },
+    {
+      "apiName": "CoolingAction",
+      "primaryKey": "actionId",
+      "properties": {
+        "actionId": "string",
+        "rackId": "string",
+        "coolingRate": "double",
+        "multiplier": "double",
+        "triggeredBy": "string",
+        "timestamp": "timestamp"
+      }
+    }
+  ]
+}

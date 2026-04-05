@@ -1,0 +1,15 @@
+# ROS 2 Topic Names — Verified at runtime (Day 2)
+# Placeholder — will be populated after ROS 2 bridge verification
+drone0:
+  odom: /drone0/odom
+  camera: /drone0/camera/image_raw
+  lidar: /drone0/lidar/points
+  imu: /drone0/imu
+thermal:
+  field: /thermal/field
+ambient:
+  temperature: /ambient/temperature
+fleet:
+  status: /fleet/status
+clock: /clock
+tf: /tf
