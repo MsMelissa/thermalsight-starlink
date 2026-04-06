@@ -75,7 +75,11 @@ def main():
     # Pegasus imports
     from pegasus.simulator.logic.interface.pegasus_interface import PegasusInterface
     from pegasus.simulator.logic.vehicles.multirotor import Multirotor, MultirotorConfig
-    from pegasus.simulator.logic.backends.ros2_backend import ROS2Backend
+    try:
+        from pegasus.simulator.logic.backends.ros2_backend import ROS2Backend
+    except ImportError:
+        ROS2Backend = None
+        print("[Starlink] ROS2Backend not available — skipping")
     from pegasus.simulator.logic.thrusters import QuadraticThrustCurve
     from pegasus.simulator.logic.dynamics import LinearDrag
     from pegasus.simulator.params import ROBOTS
@@ -127,8 +131,13 @@ def main():
 
     # Backends: OODABackend (our control) + ROS2Backend (telemetry publishing)
     ooda_backend = OODABackend()
-    ros2_backend = ROS2Backend(vehicle_id=0, namespace="drone0")
-    iris_config.backends = [ooda_backend, ros2_backend]
+    backends = [ooda_backend]
+    if ROS2Backend is not None:
+        ros2_backend = ROS2Backend(vehicle_id=0, namespace="drone0")
+        backends.append(ros2_backend)
+    else:
+        print("[Starlink] Running without ROS2Backend")
+    iris_config.backends = backends
 
     # -------------------------------------------------------------------------
     # Step 7: Spawn drone at hover position above Aisle 1

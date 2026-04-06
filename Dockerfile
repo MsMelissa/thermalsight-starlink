@@ -18,6 +18,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # ==============================================================================
 # System Dependencies
 # ==============================================================================
+USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     curl \
@@ -28,6 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     locales \
     gnupg2 \
     lsb-release \
+    python3-pip \
     && locale-gen en_US en_US.UTF-8 \
     && update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
@@ -45,19 +47,19 @@ RUN curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
     | tee /etc/apt/sources.list.d/ros2.list > /dev/null
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ros-humble-ros-base \
-    ros-humble-rmw-fastrtps-cpp \
-    ros-humble-geometry-msgs \
-    ros-humble-sensor-msgs \
-    ros-humble-nav-msgs \
-    ros-humble-std-msgs \
-    ros-humble-tf2-ros \
-    ros-humble-tf2-msgs \
+    ros-jazzy-ros-base \
+    ros-jazzy-rmw-fastrtps-cpp \
+    ros-jazzy-geometry-msgs \
+    ros-jazzy-sensor-msgs \
+    ros-jazzy-nav-msgs \
+    ros-jazzy-std-msgs \
+    ros-jazzy-tf2-ros \
+    ros-jazzy-tf2-msgs \
     python3-colcon-common-extensions \
     && rm -rf /var/lib/apt/lists/*
 
 # ROS 2 environment
-ENV ROS_DISTRO=humble
+ENV ROS_DISTRO=jazzy
 ENV RMW_IMPLEMENTATION=rmw_fastrtps_cpp
 ENV ROS_DOMAIN_ID=0
 
@@ -65,13 +67,13 @@ ENV ROS_DOMAIN_ID=0
 # Python Dependencies
 # ==============================================================================
 COPY requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt
+RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed -r /tmp/requirements.txt
 
 # ==============================================================================
 # Pegasus Simulator v5.1.0 (installed from local submodule mount)
 # ==============================================================================
 # Pegasus is installed at runtime via volume mount to enable development iteration:
-#   docker compose run starlink bash -c "cd deps/pegasus && pip install -e ."
+#   docker compose run starlink bash -c "cd deps/pegasus && pip3 install -e ."
 # This avoids baking the submodule into the image layer.
 
 # ==============================================================================
@@ -81,7 +83,7 @@ WORKDIR /workspace/starlink
 COPY . .
 
 # Source ROS 2 in every shell
-RUN echo "source /opt/ros/humble/setup.bash" >> /root/.bashrc \
+RUN echo "source /opt/ros/jazzy/setup.bash" >> /root/.bashrc \
     && echo "export RMW_IMPLEMENTATION=rmw_fastrtps_cpp" >> /root/.bashrc \
     && echo "export ROS_DOMAIN_ID=0" >> /root/.bashrc
 
@@ -89,4 +91,4 @@ RUN echo "source /opt/ros/humble/setup.bash" >> /root/.bashrc \
 # Entrypoint
 # ==============================================================================
 ENTRYPOINT ["/bin/bash", "-c"]
-CMD ["source /opt/ros/humble/setup.bash && bash"]
+CMD ["source /opt/ros/jazzy/setup.bash && bash"]
