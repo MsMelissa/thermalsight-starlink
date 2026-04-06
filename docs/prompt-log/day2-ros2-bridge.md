@@ -63,4 +63,4 @@ Discovered via `grep` of extension test files (the `og.get_all_node_type_names()
 - [x] `ros2 topic echo /drone0/odom --once` returns live data
 - [x] `config/topics.yaml` updated with verified topic names
 - [x] `docs/day2-telemetry-check.md` created
-- [x] Git commit pending
+- [x] Git commit: `ece711b` — "Day 2: ROS 2 Jazzy bridge + sensor pipeline verified"

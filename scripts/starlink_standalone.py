@@ -9,7 +9,7 @@ Usage (inside Docker container or Isaac Sim Python env):
     isaac_run scripts/starlink_standalone.py
 
 Environment:
-    Isaac Sim 5.1.0 | Pegasus v5.1.0 | ROS 2 Humble | Python 3.11
+    Isaac Sim 5.1.0 | Pegasus v5.1.0 | ROS 2 Jazzy (bundled rclpy) | Python 3.11
 """
 
 import argparse

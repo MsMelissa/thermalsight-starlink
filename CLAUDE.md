@@ -20,7 +20,8 @@
 - Install via: pip install isaacsim==5.1.0.0 (Python 3.11 venv) or NGC container nvcr.io/nvidia/isaac-sim:5.1.0
 - Pegasus v5.1.0 cloned as git submodule in deps/
 - Cesium for Omniverse 0.27.0 (requires Kit 107.3, bundled with Isaac Sim 5.1.0)
-- ROS 2 Humble (system install + Isaac Sim internal libs)
+- ROS 2 Jazzy (bundled with Isaac Sim 5.1.0 at /isaac-sim/exts/isaacsim.ros2.bridge/jazzy/)
+- NOTE: System Jazzy (Python 3.12) is incompatible with Isaac Sim's Python 3.11 — use bundled rclpy only
 - NeMo Agent Toolkit 1.5.x for LLM-driven fleet coordination
 - Palantir Foundry Developer Tier (real REST API + OAuth 2.0) with FastAPI mock fallback
 - Docker Engine in WSL2 (NOT Docker Desktop) with nvidia-container-toolkit for GPU passthrough
@@ -29,7 +30,7 @@
 - Isaac Sim: 5.1.0 (pip) | Omniverse Kit: 107.3 (bundled) | PhysX: 5.4 (bundled)
 - Pegasus Simulator: v5.1.0 (git tag)
 - Cesium for Omniverse: 0.27.0
-- ROS 2: Humble Hawksbill | Python: 3.11 | Ubuntu: 22.04 LTS
+- ROS 2: Jazzy Jalisco (bundled rclpy, Python 3.11) | Python: 3.11 | Ubuntu: 22.04 LTS
 - NeMo Agent Toolkit: 1.5.x
 - NVIDIA Driver: 581.95+ | GPU: RTX 4090
 
@@ -39,13 +40,15 @@
 - MEGA Multi-Robot Fleet Blueprint (not yet available — "Notify When Available")
 - OmniDrones (stuck on Isaac Sim 4.1, not compatible)
 - Docker Desktop (licensing restrictions for commercial use)
+- Pegasus ROS2Backend (ABI crash — system Jazzy Python 3.12 vs bundled Python 3.11; use OmniGraph instead)
 
 ## Drone Fleet — Phased Approach
 - Phase 1: 1 drone patrolling 1 aisle (validate end-to-end before scaling)
 - Phase 2: 3 drones, 3 aisles (add each drone incrementally after Phase 1 works)
 - Each drone: Iris quadcopter (Pegasus) + camera + RTX LiDAR + IMU
 - Each drone namespaced: /drone0/*, /drone1/*, /drone2/*
-- Pegasus OODABackend handles flight dynamics. ROS2Backend publishes telemetry to WSL2.
+- Pegasus OODABackend handles flight dynamics. OmniGraph ROS 2 publishers handle telemetry to WSL2.
+- Pegasus ROS2Backend DISABLED — ABI crash from mixed system/bundled Jazzy shared libraries (Day 2 finding)
 
 ## Scene: Mock Stargate Data Center
 - Warehouse environment (Isaac Sim asset or custom USD)
@@ -97,6 +100,21 @@
 - Prefer runtime verification over assumptions about topic names, message types, file paths
 - Start with 1 drone. Add fleet ONLY after single-drone end-to-end works.
 - Test Palantir real integration early. Fall back to mock immediately if blocked.
+
+## ROS 2 Bridge Architecture (Day 2)
+- Extension: isaacsim.ros2.bridge-4.12.4 (bundled Jazzy, Python 3.11)
+- RMW: rmw_fastrtps_cpp | Domain ID: 0
+- All ROS 2 publishing via OmniGraph action graphs (NOT Pegasus ROS2Backend)
+- Required env vars: ROS_DISTRO=jazzy, RMW_IMPLEMENTATION=rmw_fastrtps_cpp, LD_LIBRARY_PATH includes bundled Jazzy libs
+- starlink_standalone.py strips system Jazzy Python 3.12 from sys.path to prevent ABI crashes
+- OmniGraph publishers: /clock, /drone0/odom, /tf (verified Day 2)
+- Pending publishers (Day 3+): /drone0/camera/image_raw, /drone0/lidar/points, /drone0/imu
+
+## Day Progress
+- Day 0: Project scaffolding
+- Day 1: Isaac Sim 5.1 + Pegasus v5.1 + ROS 2 Jazzy environment validated
+- Day 2: ROS 2 Jazzy bridge + OmniGraph sensor pipeline verified (drone spawns, odom flows, PID not yet tuned)
+- Day 3: PID tuning + camera/LiDAR/IMU sensor publishers + thermal model integration (next)
 
 ## Key Reference Links
 - Isaac Sim 5.1 docs: https://docs.isaacsim.omniverse.nvidia.com/5.1.0/

@@ -9,7 +9,7 @@
 
 services:
   # --------------------------------------------------------------------------
-  # Main simulation container: Isaac Sim 5.1.0 + ROS 2 Humble + Pegasus
+  # Main simulation container: Isaac Sim 5.1.0 + ROS 2 Jazzy (bundled) + Pegasus
   # --------------------------------------------------------------------------
   starlink:
     build:
