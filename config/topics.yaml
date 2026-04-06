@@ -1,15 +1,25 @@
-# ROS 2 Topic Names — Verified at runtime (Day 2)
-# Placeholder — will be populated after ROS 2 bridge verification
+# ROS 2 Topic Names — Verified at runtime (Day 2, 2026-04-06)
+#
+# Status key:
+#   VERIFIED  = confirmed with ros2 topic echo --once
+#   CREATED   = OmniGraph publisher created, topic visible in ros2 topic list
+#   PLANNED   = OmniGraph node type exists, publisher deferred to Day 3+
+#   FUTURE    = requires custom publisher (no built-in OmniGraph node)
+
+# --- Day 2 verified topics ---
+clock: /clock                          # VERIFIED — isaacsim.ros2.bridge.ROS2PublishClock
+tf: /tf                                # CREATED  — isaacsim.ros2.bridge.ROS2PublishTransformTree
+
 drone0:
-  odom: /drone0/odom
-  camera: /drone0/camera/image_raw
-  lidar: /drone0/lidar/points
-  imu: /drone0/imu
+  odom: /drone0/odom                   # VERIFIED — isaacsim.ros2.bridge.ROS2PublishOdometry
+  camera: /drone0/camera/image_raw     # PLANNED  — isaacsim.ros2.bridge.ROS2CameraHelper (Day 3)
+  lidar: /drone0/lidar/points          # PLANNED  — isaacsim.ros2.bridge.ROS2RtxLidarHelper (Day 3)
+  imu: /drone0/imu                     # PLANNED  — needs IMU sensor prim on drone (Day 3)
+
+# --- Future topics (custom publishers, Day 4+) ---
 thermal:
-  field: /thermal/field
+  field: /thermal/field                # FUTURE — Python publisher from thermal model
 ambient:
-  temperature: /ambient/temperature
+  temperature: /ambient/temperature    # FUTURE — Python publisher from ambient sensor
 fleet:
-  status: /fleet/status
-clock: /clock
-tf: /tf
+  status: /fleet/status                # FUTURE — NeMo Agent fleet coordinator

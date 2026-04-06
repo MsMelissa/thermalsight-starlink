@@ -13,7 +13,34 @@ Environment:
 """
 
 import argparse
+import os
 import sys
+
+# ==============================================================================
+# ROS 2 Bridge: Isaac Sim bundles Jazzy rclpy (Python 3.11) at this path.
+# LD_LIBRARY_PATH must include the bundled libs BEFORE SimulationApp loads
+# the isaacsim.ros2.bridge extension, because the dynamic linker caches
+# search paths at process startup / first dlopen.
+# ==============================================================================
+_JAZZY_LIB = "/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib"
+_JAZZY_RCLPY = "/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/rclpy"
+if os.path.isdir(_JAZZY_LIB):
+    ld_path = os.environ.get("LD_LIBRARY_PATH", "")
+    if _JAZZY_LIB not in ld_path:
+        os.environ["LD_LIBRARY_PATH"] = f"{ld_path}:{_JAZZY_LIB}" if ld_path else _JAZZY_LIB
+    # Remove system Jazzy Python 3.12 packages from PYTHONPATH and sys.path.
+    # They cause ABI crashes when mixed with the bundled Python 3.11 rclpy
+    # (C assertion failure in rcl_interfaces message conversion).
+    _sys_jazzy = "/opt/ros/jazzy/lib/python3.12/site-packages"
+    if _sys_jazzy in os.environ.get("PYTHONPATH", ""):
+        parts = os.environ["PYTHONPATH"].split(os.pathsep)
+        os.environ["PYTHONPATH"] = os.pathsep.join(p for p in parts if p != _sys_jazzy)
+    sys.path[:] = [p for p in sys.path if p != _sys_jazzy]
+    # Prepend bundled rclpy (Python 3.11) so it takes priority.
+    if os.path.isdir(_JAZZY_RCLPY) and _JAZZY_RCLPY not in sys.path:
+        sys.path.insert(0, _JAZZY_RCLPY)
+    os.environ.setdefault("ROS_DISTRO", "jazzy")
+    os.environ.setdefault("RMW_IMPLEMENTATION", "rmw_fastrtps_cpp")
 
 # ==============================================================================
 # CRITICAL: SimulationApp MUST be created before ANY other Omniverse imports.
@@ -75,11 +102,10 @@ def main():
     # Pegasus imports
     from pegasus.simulator.logic.interface.pegasus_interface import PegasusInterface
     from pegasus.simulator.logic.vehicles.multirotor import Multirotor, MultirotorConfig
-    try:
-        from pegasus.simulator.logic.backends.ros2_backend import ROS2Backend
-    except ImportError:
-        ROS2Backend = None
-        print("[Starlink] ROS2Backend not available — skipping")
+    # NOTE: Pegasus ROS2Backend is disabled — it crashes due to ABI mismatch
+    # between system Jazzy (Python 3.12) and Isaac Sim's bundled rclpy (Python 3.11).
+    # ROS 2 publishing is handled by Isaac Sim's bridge extension + OmniGraph instead.
+    ROS2Backend = None
     from pegasus.simulator.logic.thrusters import QuadraticThrustCurve
     from pegasus.simulator.logic.dynamics import LinearDrag
     from pegasus.simulator.params import ROBOTS
@@ -114,7 +140,8 @@ def main():
     # -------------------------------------------------------------------------
     # Step 5: Initialize Pegasus interface
     # -------------------------------------------------------------------------
-    pegasus_interface = PegasusInterface()  # noqa: F841 — manages scene lifecycle
+    pegasus_interface = PegasusInterface()
+    pegasus_interface._world = world  # Register our World so Vehicle.__init__ can find it
     print("[Starlink] Pegasus interface initialized")
 
     # -------------------------------------------------------------------------
@@ -133,7 +160,7 @@ def main():
     ooda_backend = OODABackend()
     backends = [ooda_backend]
     if ROS2Backend is not None:
-        ros2_backend = ROS2Backend(vehicle_id=0, namespace="drone0")
+        ros2_backend = ROS2Backend(vehicle_id=0, config={"namespace": "drone0"})
         backends.append(ros2_backend)
     else:
         print("[Starlink] Running without ROS2Backend")
@@ -159,7 +186,83 @@ def main():
     print(f"[Starlink] Iris drone spawned at position {initial_position}")
 
     # -------------------------------------------------------------------------
-    # Step 8: Reset world and start simulation
+    # Step 8: Create OmniGraph ROS 2 publishers
+    # -------------------------------------------------------------------------
+    import omni.graph.core as og
+
+    keys = og.Controller.Keys
+    try:
+        # Clock publisher: /clock
+        og.Controller.edit(
+            {"graph_path": "/ROS2Clock", "evaluator_name": "execution"},
+            {
+                keys.CREATE_NODES: [
+                    ("OnTick", "omni.graph.action.OnTick"),
+                    ("ReadSimTime", "isaacsim.core.nodes.IsaacReadSimulationTime"),
+                    ("PublishClock", "isaacsim.ros2.bridge.ROS2PublishClock"),
+                ],
+                keys.CONNECT: [
+                    ("OnTick.outputs:tick", "PublishClock.inputs:execIn"),
+                    ("ReadSimTime.outputs:simulationTime", "PublishClock.inputs:timeStamp"),
+                ],
+            },
+        )
+        print("[Starlink] OmniGraph: /clock publisher created")
+
+        # Odometry publisher: /drone0/odom
+        og.Controller.edit(
+            {"graph_path": "/ROS2Odom", "evaluator_name": "execution"},
+            {
+                keys.CREATE_NODES: [
+                    ("OnTick", "omni.graph.action.OnTick"),
+                    ("ReadSimTime", "isaacsim.core.nodes.IsaacReadSimulationTime"),
+                    ("ComputeOdom", "isaacsim.core.nodes.IsaacComputeOdometry"),
+                    ("PublishOdom", "isaacsim.ros2.bridge.ROS2PublishOdometry"),
+                ],
+                keys.SET_VALUES: [
+                    ("ComputeOdom.inputs:chassisPrim", "/World/drone0"),
+                    ("PublishOdom.inputs:topicName", "drone0/odom"),
+                    ("PublishOdom.inputs:chassisFrameId", "drone0"),
+                    ("PublishOdom.inputs:odomFrameId", "odom"),
+                ],
+                keys.CONNECT: [
+                    ("OnTick.outputs:tick", "ComputeOdom.inputs:execIn"),
+                    ("ReadSimTime.outputs:simulationTime", "PublishOdom.inputs:timeStamp"),
+                    ("ComputeOdom.outputs:execOut", "PublishOdom.inputs:execIn"),
+                    ("ComputeOdom.outputs:position", "PublishOdom.inputs:position"),
+                    ("ComputeOdom.outputs:orientation", "PublishOdom.inputs:orientation"),
+                    ("ComputeOdom.outputs:linearVelocity", "PublishOdom.inputs:linearVelocity"),
+                    ("ComputeOdom.outputs:angularVelocity", "PublishOdom.inputs:angularVelocity"),
+                ],
+            },
+        )
+        print("[Starlink] OmniGraph: /drone0/odom publisher created")
+
+        # TF publisher: /tf
+        og.Controller.edit(
+            {"graph_path": "/ROS2TF", "evaluator_name": "execution"},
+            {
+                keys.CREATE_NODES: [
+                    ("OnTick", "omni.graph.action.OnTick"),
+                    ("ReadSimTime", "isaacsim.core.nodes.IsaacReadSimulationTime"),
+                    ("PublishTF", "isaacsim.ros2.bridge.ROS2PublishTransformTree"),
+                ],
+                keys.SET_VALUES: [
+                    ("PublishTF.inputs:targetPrims", "/World/drone0"),
+                ],
+                keys.CONNECT: [
+                    ("OnTick.outputs:tick", "PublishTF.inputs:execIn"),
+                    ("ReadSimTime.outputs:simulationTime", "PublishTF.inputs:timeStamp"),
+                ],
+            },
+        )
+        print("[Starlink] OmniGraph: /tf publisher created")
+    except Exception as e:
+        print(f"[Starlink] OmniGraph setup failed: {e}")
+        print("[Starlink] ROS 2 topics will not be published")
+
+    # -------------------------------------------------------------------------
+    # Step 9: Reset world and start simulation
     # -------------------------------------------------------------------------
     world.reset()
     print("[Starlink] World reset. Starting simulation...")

@@ -22,10 +22,13 @@ services:
       - NVIDIA_VISIBLE_DEVICES=all
       - NVIDIA_DRIVER_CAPABILITIES=all
       - ROS_DOMAIN_ID=0
+      - ROS_DISTRO=jazzy
       - RMW_IMPLEMENTATION=rmw_fastrtps_cpp
       - ACCEPT_EULA=Y
       # Isaac Sim headless mode (set to 1 for headless, 0 for GUI via X11)
       - HEADLESS=0
+      # X11 forwarding for GUI (WSLg)
+      - DISPLAY=${DISPLAY}
     volumes:
       # Mount project source for live development
       - .:/workspace/starlink

@@ -85,6 +85,18 @@ class OODABackend:
         # Timing
         self._ooda_loop_start_ns = 0
 
+    def start(self):
+        """Called by Pegasus when simulation starts."""
+        pass
+
+    def stop(self):
+        """Called by Pegasus when simulation stops."""
+        pass
+
+    def initialize(self, vehicle):
+        """Called by Pegasus Vehicle.__init__ to register the vehicle reference."""
+        self._vehicle = vehicle
+
     @property
     def vehicle(self):
         """Get the Pegasus vehicle reference."""
