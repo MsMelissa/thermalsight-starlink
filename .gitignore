@@ -35,6 +35,7 @@ _compiler/
 
 # Results raw data (large files)
 results/raw/
+logs/*.npz
 
 # OS
 .DS_Store

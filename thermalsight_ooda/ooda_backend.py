@@ -10,18 +10,31 @@ motor commands (rotor speeds) back to the thrust model.
 Architecture:
     Pegasus Multirotor
       └── OODABackend (this class)
-            ├── ObserveModule  → aggregates sensor data
-            ├── OrientModule   → fuses state + thermal context
-            ├── DecideModule   → PID controller + phase machine
-            └── ActModule      → motor commands + alert dispatch
+            ├── _observe()  → aggregate sensor + state data
+            ├── _orient()   → fuse state + phase context
+            ├── _decide()   → PID controller + phase machine
+            └── _act()      → rotor mixing via vehicle allocation matrix
 
-Import:
-    from pegasus.simulator.logic.backends.backend import Backend
+Control law ported from Pegasus NonlinearController (BSD-3):
+    Outer loop: F_des = -(Kp @ ep) - (Kd @ ev) - (Ki @ ei) + [0,0,m*g]
+    Inner loop: tau = -(Kr @ e_R) - (Kw @ e_w), e_R via SO(3)
+    Rotor mixing: vehicle.force_and_torques_to_velocities(u_1, tau)
 """
 
 from enum import Enum
+import time
 
 import numpy as np
+from scipy.spatial.transform import Rotation
+
+try:
+    from pegasus.simulator.logic.backends.backend import Backend
+except ImportError:
+    # Pegasus not available (e.g., running unit tests outside Docker).
+    # Define a minimal stub so OODABackend can still be imported.
+    class Backend:
+        def __init__(self, config=None):
+            self._vehicle = None
 
 
 class OODAPhase(Enum):
@@ -32,66 +45,144 @@ class OODAPhase(Enum):
     RETURN = "RETURN"
 
 
-class OODABackend:
+class OODABackend(Backend):
     """Pegasus Backend that implements the full OODA loop for a single drone.
-
-    Extends pegasus.simulator.logic.backends.backend.Backend.
-    Will inherit from Backend once Pegasus is installed (Day 1 Session B).
 
     Methods match the Pegasus Backend interface:
         - update_state(state)     → called each physics step with vehicle state
         - update_sensor(sensor_type, data) → called when sensor produces data
+        - update_graphical_sensor(sensor_type, data) → called for camera/lidar
         - input_reference()       → return motor speed references to thrust model
         - update(dt)              → main OODA loop tick each physics step
+        - start() / stop() / reset() → simulation lifecycle callbacks
     """
 
     def __init__(self, vehicle_id: int = 0):
-        # Vehicle reference (set by Pegasus when backend is attached)
-        self._vehicle = None
+        super().__init__(config=None)
+
         self._vehicle_id = vehicle_id
+
+        # Guard: don't send commands until we have state
+        self._received_first_state = False
 
         # OODA phase state machine
         self._phase = OODAPhase.PATROL
         self._phase_start_time = 0.0
         self._sim_time = 0.0
 
-        # Latest state from Pegasus (position, velocity, attitude)
-        self._state = None
+        # Vehicle state (updated each physics step by Pegasus)
+        self._position = np.zeros(3)
+        self._velocity = np.zeros(3)
+        self._rotation: Rotation = Rotation.identity()
+        self._angular_velocity = np.zeros(3)
 
         # Latest sensor data cache
         self._sensor_data = {}
 
-        # PID controller state
-        # Initial gains from CLAUDE.md: Kp=[10,10,10], Kd=[8.5,8.5,8.5], Ki=[1.5,1.5,1.5]
-        self._kp = np.array([10.0, 10.0, 10.0])
-        self._kd = np.array([8.5, 8.5, 8.5])
-        self._ki = np.array([1.5, 1.5, 1.5])
+        # --- Outer loop: Position PID ---
+        # Gains from NonlinearController defaults (validated in Pegasus examples)
+        self._Kp = np.diag([10.0, 10.0, 10.0])
+        self._Kd = np.diag([8.5, 8.5, 8.5])
+        self._Ki = np.diag([1.5, 1.5, 1.5])
         self._integral_error = np.zeros(3)
-        self._prev_error = np.zeros(3)
         self._integral_limit = 5.0  # Anti-windup clamp
+
+        # --- Inner loop: Attitude ---
+        self._Kr = np.diag([3.5, 3.5, 3.5])
+        self._Kw = np.diag([0.5, 0.5, 0.5])
+
+        # Vehicle dynamics
+        self._mass = 1.50  # Iris mass in kg (Pegasus default)
+        self._g = 9.81  # Gravity m/s^2
 
         # Target waypoint (set by patrol pattern or investigate command)
         self._target_position = np.array([0.0, 0.0, 1.5])
 
-        # Patrol waypoints for Aisle 1 (configured in Day 4)
+        # Patrol waypoints (placeholder positions — rack layout comes Day 4)
         self._patrol_waypoints = [
-            np.array([0.0, 0.0, 1.5]),
+            np.array([0.0, 0.0, 1.5]),  # Start/home position
+            np.array([2.0, 0.0, 1.5]),  # Aisle 1 end
+            np.array([2.0, 3.0, 1.5]),  # Cross to Aisle 2
+            np.array([0.0, 3.0, 1.5]),  # Aisle 2 end
         ]
         self._current_waypoint_idx = 0
+        self._waypoint_reach_threshold = 0.3  # meters
 
         # Motor command output (4 rotors for Iris quadcopter)
-        self._motor_references = np.zeros(4)
+        self._motor_references = [0.0, 0.0, 0.0, 0.0]
 
-        # Timing
-        self._ooda_loop_start_ns = 0
+        # INVESTIGATE phase stub config
+        self._investigate_position = np.array([1.0, 1.5, 1.5])  # Placeholder
+        self._investigate_timeout = 10.0  # seconds
+
+        # --- Performance logging ---
+        self._log_time = []
+        self._log_position = []
+        self._log_target = []
+        self._log_ep = []
+        self._log_ev = []
+        self._log_eR = []
+        self._log_ew = []
+        self._log_loop_ms = []
+
+    # =========================================================================
+    # Pegasus Backend Lifecycle
+    # =========================================================================
 
     def start(self):
         """Called by Pegasus when simulation starts."""
-        pass
+        self._reset_state()
 
     def stop(self):
-        """Called by Pegasus when simulation stops."""
-        pass
+        """Called by Pegasus when simulation stops. Save logs for validation."""
+        self._save_logs()
+
+    def reset(self):
+        """Called by Pegasus when simulation resets."""
+        self._reset_state()
+
+    def _reset_state(self):
+        """Reset controller state for a fresh run."""
+        self._received_first_state = False
+        self._sim_time = 0.0
+        self._integral_error = np.zeros(3)
+        self._phase = OODAPhase.PATROL
+        self._phase_start_time = 0.0
+        self._current_waypoint_idx = 0
+        self._target_position = self._patrol_waypoints[0].copy()
+        self._motor_references = [0.0, 0.0, 0.0, 0.0]
+        self._log_time.clear()
+        self._log_position.clear()
+        self._log_target.clear()
+        self._log_ep.clear()
+        self._log_ev.clear()
+        self._log_eR.clear()
+        self._log_ew.clear()
+        self._log_loop_ms.clear()
+
+    def _save_logs(self):
+        """Save performance logs to .npz for validate_hover.py."""
+        if not self._log_time:
+            return
+        try:
+            np.savez(
+                "/workspace/starlink/logs/ooda_flight_log.npz",
+                time=np.array(self._log_time),
+                position=np.vstack(self._log_position),
+                target=np.vstack(self._log_target),
+                ep=np.vstack(self._log_ep),
+                ev=np.vstack(self._log_ev),
+                eR=np.vstack(self._log_eR),
+                ew=np.vstack(self._log_ew),
+                loop_ms=np.array(self._log_loop_ms),
+            )
+            print(f"[OODABackend] Flight log saved ({len(self._log_time)} samples)")
+        except Exception as e:
+            print(f"[OODABackend] Failed to save logs: {e}")
+
+    # =========================================================================
+    # Pegasus Backend Interface
+    # =========================================================================
 
     def initialize(self, vehicle):
         """Called by Pegasus Vehicle.__init__ to register the vehicle reference."""
@@ -102,65 +193,44 @@ class OODABackend:
         """Get the Pegasus vehicle reference."""
         return self._vehicle
 
-    @vehicle.setter
-    def vehicle(self, vehicle):
-        """Set by Pegasus when this backend is attached to a Multirotor."""
-        self._vehicle = vehicle
-
-    @property
-    def phase(self) -> OODAPhase:
-        """Current OODA phase."""
-        return self._phase
-
-    # =========================================================================
-    # Pegasus Backend Interface Methods
-    # =========================================================================
-
     def update_state(self, state):
         """Observe: receive vehicle state from Pegasus at each physics step.
 
         Args:
-            state: Pegasus State object with:
-                - position (np.ndarray): [x, y, z] world frame
-                - attitude (np.ndarray): quaternion [qw, qx, qy, qz]
-                - linear_velocity (np.ndarray): [vx, vy, vz] world frame
-                - linear_body_velocity (np.ndarray): [u, v, w] body frame
-                - angular_velocity (np.ndarray): [p, q, r] body frame
+            state: Pegasus State with position (ENU), attitude [qx,qy,qz,qw],
+                   linear_velocity (ENU), angular_velocity (FLU body).
         """
-        self._state = state
+        self._position = state.position
+        self._rotation = Rotation.from_quat(state.attitude)
+        self._velocity = state.linear_velocity
+        self._angular_velocity = state.angular_velocity
+        self._received_first_state = True
 
     def update_sensor(self, sensor_type: str, data):
-        """Observe: receive sensor data (IMU, barometer, GPS, magnetometer).
-
-        Args:
-            sensor_type: Sensor name ("imu", "gps", "barometer", "magnetometer")
-            data: Sensor-specific data dictionary
-        """
+        """Observe: receive sensor data (IMU, barometer, GPS, magnetometer)."""
         self._sensor_data[sensor_type] = data
+
+    def update_graphical_sensor(self, sensor_type: str, data):
+        """Observe: receive graphical sensor data (camera, depth, lidar)."""
+        self._sensor_data[f"graphical_{sensor_type}"] = data
 
     def input_reference(self):
         """Act: return motor speed references to Pegasus thrust model.
 
         Returns:
-            np.ndarray: Motor speed references for 4 rotors [m0, m1, m2, m3]
+            list: Motor angular velocities [rad/s] for 4 rotors.
         """
         return self._motor_references
 
     def update(self, dt: float):
         """Main OODA loop — called every physics step (~50Hz) by Pegasus.
 
-        This is where the full Observe-Orient-Decide-Act cycle executes.
         Budget: < 20ms total (success criterion from CLAUDE.md).
-
-        Args:
-            dt: Simulation time step in seconds (0.02s at 50Hz)
         """
-        import time
-
-        self._ooda_loop_start_ns = time.perf_counter_ns()
+        loop_start_ns = time.perf_counter_ns()
         self._sim_time += dt
 
-        if self._state is None:
+        if not self._received_first_state:
             return
 
         # --- OBSERVE ---
@@ -175,63 +245,227 @@ class OODABackend:
         # --- ACT ---
         self._act(control_output)
 
-        # Measure loop latency
-        elapsed_ns = time.perf_counter_ns() - self._ooda_loop_start_ns
-        elapsed_ms = elapsed_ns / 1_000_000
+        # --- LOGGING ---
+        elapsed_ms = (time.perf_counter_ns() - loop_start_ns) / 1_000_000
+        self._log_time.append(self._sim_time)
+        self._log_position.append(self._position.copy())
+        self._log_target.append(self._target_position.copy())
+        self._log_ep.append(control_output.get("ep", np.zeros(3)))
+        self._log_ev.append(control_output.get("ev", np.zeros(3)))
+        self._log_eR.append(control_output.get("eR", np.zeros(3)))
+        self._log_ew.append(control_output.get("ew", np.zeros(3)))
+        self._log_loop_ms.append(elapsed_ms)
+
         if elapsed_ms > 20.0:
-            pass  # TODO: log warning if OODA loop exceeds 20ms budget
+            print(
+                f"[OODABackend] WARNING: OODA loop took {elapsed_ms:.1f}ms (budget 20ms)"
+            )
 
     # =========================================================================
-    # OODA Internal Methods (implemented in Day 3)
+    # OODA Internal Methods
     # =========================================================================
 
     def _observe(self):
-        """Aggregate sensor data into structured observation."""
-        # Placeholder — delegates to ObserveModule in Day 3
+        """Aggregate vehicle state into structured observation."""
         return {
-            "position": getattr(self._state, "position", np.zeros(3)),
-            "velocity": getattr(self._state, "linear_velocity", np.zeros(3)),
-            "attitude": getattr(self._state, "attitude", np.array([0, 0, 0, 1])),
-            "sensors": self._sensor_data.copy(),
+            "position": self._position,
+            "velocity": self._velocity,
+            "rotation": self._rotation,
+            "angular_velocity": self._angular_velocity,
+            "sensors": self._sensor_data,
         }
 
     def _orient(self, observation):
-        """Fuse observation with thermal context."""
-        # Placeholder — delegates to OrientModule in Day 3
+        """Fuse observation with phase context."""
+        # Phase transition logic
+        self._update_phase()
+
         return {
             **observation,
             "phase": self._phase,
             "target_position": self._target_position,
         }
 
+    def _update_phase(self):
+        """Evaluate and execute phase transitions.
+
+        PATROL: cycle waypoints. Transition to INVESTIGATE is a stub (Day 5).
+        INVESTIGATE: hold position at target. Return after timeout.
+        RETURN: fly home. Resume PATROL on arrival.
+        """
+        phase_elapsed = self._sim_time - self._phase_start_time
+
+        if self._phase == OODAPhase.PATROL:
+            # Check waypoint reached
+            dist = np.linalg.norm(self._position - self._target_position)
+            if dist < self._waypoint_reach_threshold:
+                self._current_waypoint_idx = (self._current_waypoint_idx + 1) % len(
+                    self._patrol_waypoints
+                )
+                self._target_position = self._patrol_waypoints[
+                    self._current_waypoint_idx
+                ].copy()
+                print(
+                    f"[OODABackend] PATROL: waypoint {self._current_waypoint_idx} "
+                    f"→ {self._target_position}"
+                )
+            # TODO Day 5: thermal field triggers INVESTIGATE
+            # if thermal_anomaly_detected:
+            #     self._transition_to(OODAPhase.INVESTIGATE, rack_position)
+
+        elif self._phase == OODAPhase.INVESTIGATE:
+            # Stub: return after timeout
+            if phase_elapsed > self._investigate_timeout:
+                self._transition_to(OODAPhase.RETURN)
+
+        elif self._phase == OODAPhase.RETURN:
+            # Fly home (waypoint 0). Resume PATROL on arrival.
+            dist = np.linalg.norm(self._position - self._patrol_waypoints[0])
+            if dist < self._waypoint_reach_threshold:
+                self._transition_to(OODAPhase.PATROL)
+
+    def _transition_to(self, new_phase, target_override=None):
+        """Execute a phase transition."""
+        old_phase = self._phase
+        self._phase = new_phase
+        self._phase_start_time = self._sim_time
+        self._integral_error = np.zeros(3)  # Reset integrator on phase change
+
+        if new_phase == OODAPhase.PATROL:
+            self._current_waypoint_idx = 0
+            self._target_position = self._patrol_waypoints[0].copy()
+        elif new_phase == OODAPhase.INVESTIGATE:
+            self._target_position = (
+                target_override
+                if target_override is not None
+                else self._investigate_position.copy()
+            )
+        elif new_phase == OODAPhase.RETURN:
+            self._target_position = self._patrol_waypoints[0].copy()
+
+        print(
+            f"[OODABackend] Phase: {old_phase.value} → {new_phase.value} "
+            f"| target={self._target_position}"
+        )
+
     def _decide(self, oriented_state, dt):
-        """Run PID controller and phase state machine."""
-        # Placeholder — delegates to DecideModule in Day 3
-        # For now: simple PID position controller for hover/patrol
+        """Run PID position controller + SO(3) attitude inner loop.
+
+        Outer loop (position):
+            F_des = -(Kp @ ep) - (Kd @ ev) - (Ki @ ei) + [0, 0, m*g]
+
+        Inner loop (attitude):
+            e_R = 0.5 * vee(R_des^T R - R^T R_des)
+            tau = -(Kr @ e_R) - (Kw @ e_w)
+
+        Returns dict with thrust (scalar), torque (3D), and error vectors for logging.
+        """
         position = oriented_state["position"]
+        velocity = oriented_state["velocity"]
+        rotation = oriented_state["rotation"]
+        angular_velocity = oriented_state["angular_velocity"]
         target = oriented_state["target_position"]
 
-        error = target - position
-        self._integral_error += error * dt
-        # Anti-windup clamp
+        # --- Outer loop: position PID ---
+        # Note: v_ref = 0 for Day 3 (hover/waypoints). Feedforward velocity
+        # along path segments improves tracking but is deferred to post Day 3.
+        ep = position - target
+        ev = velocity  # v_ref = 0
+
+        self._integral_error += ep * dt
         self._integral_error = np.clip(
             self._integral_error, -self._integral_limit, self._integral_limit
         )
-        derivative = (error - self._prev_error) / max(dt, 1e-6)
-        self._prev_error = error
 
-        # PID output (force command in world frame)
-        force = (
-            self._kp * error + self._ki * self._integral_error + self._kd * derivative
+        F_des = (
+            -(self._Kp @ ep)
+            - (self._Kd @ ev)
+            - (self._Ki @ self._integral_error)
+            + np.array([0.0, 0.0, self._mass * self._g])
         )
 
-        return {"force": force, "torque": np.zeros(3)}
+        # --- Inner loop: attitude from desired force direction ---
+        R = rotation.as_matrix()
+        Z_B = R[:, 2]  # Current body Z axis
+
+        # Total thrust along body Z
+        u_1 = float(F_des @ Z_B)
+
+        # Desired body Z from force direction
+        F_des_norm = np.linalg.norm(F_des)
+        if F_des_norm < 1e-6:
+            # Degenerate case: no force desired
+            Z_b_des = np.array([0.0, 0.0, 1.0])
+        else:
+            Z_b_des = F_des / F_des_norm
+
+        # Desired rotation: Z_b_des + yaw=0
+        yaw_ref = 0.0
+        X_c_des = np.array([np.cos(yaw_ref), np.sin(yaw_ref), 0.0])
+
+        Z_b_cross_X_c = np.cross(Z_b_des, X_c_des)
+        cross_norm = np.linalg.norm(Z_b_cross_X_c)
+        if cross_norm < 1e-6:
+            # Z_b_des is parallel to X_c_des — use fallback
+            Y_b_des = np.array([0.0, 1.0, 0.0])
+        else:
+            Y_b_des = Z_b_cross_X_c / cross_norm
+
+        X_b_des = np.cross(Y_b_des, Z_b_des)
+        R_des = np.c_[X_b_des, Y_b_des, Z_b_des]
+
+        # SO(3) rotation error
+        e_R = 0.5 * self._vee((R_des.T @ R) - (R.T @ R_des))
+
+        # Angular velocity error (w_des = 0 for hover/waypoints)
+        e_w = angular_velocity
+
+        # Torque command
+        tau = -(self._Kr @ e_R) - (self._Kw @ e_w)
+
+        return {
+            "thrust": u_1,
+            "torque": tau,
+            "ep": ep,
+            "ev": ev,
+            "eR": e_R,
+            "ew": e_w,
+        }
 
     def _act(self, control_output):
-        """Convert force/torque to motor references."""
-        # Placeholder — proper rotor mixing in Day 3
-        # For now: distribute force equally across 4 motors
-        force_magnitude = np.linalg.norm(control_output["force"])
-        # Hover thrust per motor (approximate)
-        hover_thrust = 9.81 * 1.5 / 4.0  # mass ~1.5kg, 4 rotors
-        self._motor_references = np.full(4, hover_thrust + force_magnitude / 4.0)
+        """Convert thrust + torque to rotor angular velocities via allocation matrix."""
+        u_1 = control_output["thrust"]
+        tau = control_output["torque"]
+
+        if self._vehicle is not None:
+            self._motor_references = self._vehicle.force_and_torques_to_velocities(
+                u_1, tau
+            )
+        else:
+            self._motor_references = [0.0, 0.0, 0.0, 0.0]
+
+    @staticmethod
+    def _vee(S):
+        """Vee map: so(3) → R^3. Extracts vector from skew-symmetric matrix.
+
+        Args:
+            S: A 3x3 skew-symmetric matrix in so(3).
+
+        Returns:
+            np.ndarray: The corresponding 3D vector.
+        """
+        return np.array([-S[1, 2], S[0, 2], -S[0, 1]])
+
+    # =========================================================================
+    # Properties
+    # =========================================================================
+
+    @property
+    def phase(self) -> OODAPhase:
+        """Current OODA phase."""
+        return self._phase
+
+    @property
+    def sim_time(self) -> float:
+        """Current simulation time in seconds."""
+        return self._sim_time

@@ -105,7 +105,6 @@ def main():
     # NOTE: Pegasus ROS2Backend is disabled — it crashes due to ABI mismatch
     # between system Jazzy (Python 3.12) and Isaac Sim's bundled rclpy (Python 3.11).
     # ROS 2 publishing is handled by Isaac Sim's bridge extension + OmniGraph instead.
-    ROS2Backend = None
     from pegasus.simulator.logic.thrusters import QuadraticThrustCurve
     from pegasus.simulator.logic.dynamics import LinearDrag
     from pegasus.simulator.params import ROBOTS
@@ -113,6 +112,9 @@ def main():
     # Project imports
     sys.path.insert(0, "/workspace/starlink")
     from thermalsight_ooda.ooda_backend import OODABackend
+
+    # Ensure logs directory exists for flight data
+    os.makedirs("/workspace/starlink/logs", exist_ok=True)
 
     # -------------------------------------------------------------------------
     # Step 3: Create World with 50Hz physics (PID layer frequency)
@@ -156,15 +158,10 @@ def main():
     # Aerodynamic drag model
     iris_config.drag = LinearDrag()
 
-    # Backends: OODABackend (our control) + ROS2Backend (telemetry publishing)
-    ooda_backend = OODABackend()
-    backends = [ooda_backend]
-    if ROS2Backend is not None:
-        ros2_backend = ROS2Backend(vehicle_id=0, config={"namespace": "drone0"})
-        backends.append(ros2_backend)
-    else:
-        print("[Starlink] Running without ROS2Backend")
-    iris_config.backends = backends
+    # Backends: OODABackend handles flight control.
+    # ROS 2 telemetry is published via OmniGraph (Day 2), not Pegasus ROS2Backend.
+    ooda_backend = OODABackend(vehicle_id=0)
+    iris_config.backends = [ooda_backend]
 
     # -------------------------------------------------------------------------
     # Step 7: Spawn drone at hover position above Aisle 1
