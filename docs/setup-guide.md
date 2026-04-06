@@ -9,6 +9,50 @@
 
 ---
 
+## IMPORTANT: Filesystem Layout
+
+**All development happens on the WSL2 native ext4 filesystem, NOT on `/mnt/c/`.**
+
+The Windows filesystem mounted at `/mnt/c/` in WSL2 uses the 9P protocol to
+bridge every I/O call across the VM boundary. This causes **3-10x slower file
+operations** (up to 21x for small-file workloads like git and Docker). Docker
+volume mounts from `/mnt/c/` are 4-5x slower than native ext4.
+
+### Directory Strategy
+
+| Path | Purpose | Speed |
+|------|---------|-------|
+| `~/project/starlink` (WSL2 native) | All source code, Docker builds, Isaac Sim runtime | Fast (native ext4) |
+| `/mnt/c/Users/mel-x/...` | Avoid for development — use only if you need to copy a final artifact to Windows | Slow (9P over Hyper-V) |
+
+### How to Access WSL2 Files from Windows
+
+- **File Explorer:** `\\wsl$\Ubuntu-22.04\home\mel-x\project\starlink`
+- **VS Code:** Use the **Remote - WSL** extension (run `code .` from WSL2 terminal)
+- **Claude Code:** Run from your WSL2 terminal — it operates natively on the Linux filesystem
+
+### Step 0: Migrate Repo to WSL2 Native Filesystem
+
+If you currently have the repo on the Windows filesystem, migrate it:
+
+```bash
+# Inside WSL2 terminal:
+mkdir -p ~/project
+cp -r /mnt/c/Users/mel-x/project/starlink ~/project/starlink
+cd ~/project/starlink
+
+# Verify git history came along:
+git log --oneline -3
+
+# From now on, all work happens here:
+# ~/project/starlink (NOT /mnt/c/Users/mel-x/project/starlink)
+```
+
+> **Why not `git clone` instead of `cp -r`?** You don't have a remote yet.
+> Once you push to a GitHub remote, you can clone fresh into WSL2 instead.
+
+---
+
 ## Session A: Docker + Isaac Sim (2h)
 
 ### Step 1: WSL2 + Docker Engine Setup
@@ -55,8 +99,8 @@ docker pull nvcr.io/nvidia/isaac-sim:5.1.0
 ### Step 3: Build Project Container
 
 ```bash
-# Navigate to project (adjust path to your WSL2 mount)
-cd /mnt/c/Users/mel-x/project/starlink
+# Navigate to project on WSL2 native filesystem
+cd ~/project/starlink
 
 # Build the Starlink container (adds ROS 2 + Python deps on top of Isaac Sim)
 docker compose build
@@ -83,15 +127,21 @@ python scripts/validate_environment.py
 
 ### Step 5: Add Pegasus Submodule
 
-Still inside the Docker container:
+From WSL2 host (not inside Docker — you need git credentials):
 ```bash
-# Run the setup script
-bash scripts/setup_pegasus.sh
+cd ~/project/starlink
+git submodule add https://github.com/PegasusSimulator/PegasusSimulator.git deps/pegasus
+cd deps/pegasus
+git checkout v5.1.0
+cd ../..
+git add .gitmodules deps/pegasus
+git commit -m "Add Pegasus v5.1.0 submodule"
+```
 
-# If git submodule fails inside container, do it from WSL2 host instead:
-# cd /mnt/c/Users/mel-x/project/starlink
-# git submodule add https://github.com/PegasusSimulator/PegasusSimulator.git deps/pegasus
-# cd deps/pegasus && git checkout v5.1.0
+Alternatively, run the setup script inside the Docker container:
+```bash
+docker compose run starlink
+bash scripts/setup_pegasus.sh
 ```
 
 ### Step 6: Install Pegasus
@@ -140,26 +190,56 @@ python scripts/starlink_standalone.py --headless --num-steps 500
 - Drone position updates every 5s
 - Position z-value should hover near 1.5m (if PID is working) or drop (gravity test)
 
-### Step 9: GUI Mode (Optional — requires X11 forwarding)
+### Step 9: GUI Mode (Optional — requires WSLg or X11 forwarding)
 
-If you want to see Isaac Sim's GUI from WSL2:
+WSLg is built into Windows 11 22H2+ and should work automatically:
 ```bash
-# On Windows, install VcXsrv or use WSLg (Windows 11 22H2+)
-# WSLg should work automatically on recent Windows 11
-
-# Inside container with X11:
-export DISPLAY=:0
+# Inside container — WSLg handles display forwarding
 python scripts/starlink_standalone.py
-# Isaac Sim window should appear
+# Isaac Sim window should appear via WSLg
+
+# If WSLg doesn't work, fall back to VcXsrv:
+# Install VcXsrv on Windows, then:
+export DISPLAY=$(cat /etc/resolv.conf | grep nameserver | awk '{print $2}'):0
+python scripts/starlink_standalone.py
 ```
 
-### Step 10: Save Scene and Commit
+### Step 10: Commit
 
 ```bash
-# Scene USD file created during Day 4. For now, commit the code:
-cd /workspace/starlink
+# From WSL2 host (not inside container):
+cd ~/project/starlink
 git add -A
 git commit -m "Day 1: Environment — Isaac Sim 5.1 + Pegasus v5.1 validated"
+```
+
+---
+
+## WSL2 Performance Tips
+
+### Memory Allocation
+
+Create or edit `%USERPROFILE%\.wslconfig` on Windows:
+```ini
+[wsl2]
+memory=16GB
+swap=4GB
+processors=8
+```
+
+This ensures WSL2 has enough RAM for Isaac Sim (which needs ~8GB+ for rendering).
+Restart WSL2 after editing: `wsl --shutdown` from PowerShell.
+
+### Docker Storage
+
+Docker images (especially the 15GB Isaac Sim container) live in the WSL2 ext4 VHDX.
+If your C: drive is tight, move the WSL2 VHDX to a larger drive:
+```powershell
+# PowerShell (stop WSL first):
+wsl --shutdown
+wsl --export Ubuntu-22.04 D:\wsl-backup\ubuntu.tar
+wsl --unregister Ubuntu-22.04
+wsl --import Ubuntu-22.04 D:\wsl\Ubuntu-22.04 D:\wsl-backup\ubuntu.tar
 ```
 
 ---
@@ -173,13 +253,16 @@ git commit -m "Day 1: Environment — Isaac Sim 5.1 + Pegasus v5.1 validated"
 | `ImportError: No module named 'isaacsim'` | You're not inside the Isaac Sim container. Run `docker compose run starlink` |
 | `ImportError: No module named 'pegasus'` | Pegasus not installed. Run `bash scripts/setup_pegasus.sh` inside container |
 | `Segfault on SimulationApp()` | NVIDIA driver mismatch. Verify `nvidia-smi` works inside container |
-| Isaac Sim GUI doesn't appear | X11 forwarding issue. Use `--headless` flag or install VcXsrv on Windows |
+| Isaac Sim GUI doesn't appear | WSLg or X11 issue. Use `--headless` flag, or verify `echo $DISPLAY` is set |
 | `git submodule add` fails in container | Run from WSL2 host instead (container may not have git credentials) |
+| Docker build is very slow | Verify you're in `~/project/starlink` (WSL2 native), NOT `/mnt/c/...` |
+| `docker compose` not found | Install Docker Compose V2: `sudo apt-get install docker-compose-plugin` |
 
 ---
 
 ## Day 1 Success Checklist
 
+- [ ] Repo migrated to `~/project/starlink` (WSL2 native ext4, NOT `/mnt/c/`)
 - [ ] Docker Engine + nvidia-container-toolkit installed in WSL2
 - [ ] Isaac Sim 5.1.0 container pulled and running
 - [ ] `from isaacsim import SimulationApp` works
