@@ -1,0 +1,3 @@
+[submodule "deps/pegasus"]
+	path = deps/pegasus
+	url = https://github.com/PegasusSimulator/PegasusSimulator.git
