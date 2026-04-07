@@ -16,10 +16,13 @@ drone0:
   lidar: /drone0/lidar/points          # PLANNED  — isaacsim.ros2.bridge.ROS2RtxLidarHelper (Day 3)
   imu: /drone0/imu                     # PLANNED  — needs IMU sensor prim on drone (Day 3)
 
-# --- Future topics (custom publishers, Day 4+) ---
+# --- Day 4+ topics ---
+# Thermal visualization runs in-process (StubThermalField → RackVisualizer),
+# not via ROS 2 topics. ROS 2 thermal publishing deferred to Day 5 when
+# ThermalFieldNode replaces the stub.
 thermal:
-  field: /thermal/field                # FUTURE — Python publisher from thermal model
+  field: /thermal/field                # PLANNED — ThermalFieldNode ROS 2 publisher (Day 5)
 ambient:
-  temperature: /ambient/temperature    # FUTURE — Python publisher from ambient sensor
+  temperature: /ambient/temperature    # PLANNED — ambient_temp_node ROS 2 publisher (Day 5)
 fleet:
-  status: /fleet/status                # FUTURE — NeMo Agent fleet coordinator
+  status: /fleet/status                # FUTURE — NeMo Agent fleet coordinator (Day 7+)

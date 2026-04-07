@@ -1,18 +1,19 @@
 # Fleet Configuration — Drone-to-aisle assignments
 # Phase 1: drone0 only. Phase 2: all three.
+# Home positions updated Day 4 to match datacenter rack layout.
 drones:
   - id: 0
     namespace: /drone0
     assigned_aisle: 1
-    home_position: [0, 0, 1.5]
+    home_position: [1.035, -1.5, 1.5]   # hot aisle 1 start
   - id: 1
     namespace: /drone1
     assigned_aisle: 2
-    home_position: [0, 0, 1.5]
+    home_position: [3.105, -1.5, 1.5]   # hot aisle 2 start
   - id: 2
     namespace: /drone2
     assigned_aisle: 3
-    home_position: [0, 0, 1.5]
+    home_position: [1.035, 1.5, 1.5]    # hot aisle 1 end (backup patrol)
 constraints:
   min_patrol_drones: 1
   fleet_status_hz: 1.0

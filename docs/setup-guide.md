@@ -260,6 +260,58 @@ wsl --import Ubuntu-22.04 D:\wsl\Ubuntu-22.04 D:\wsl-backup\ubuntu.tar
 
 ---
 
+---
+
+## Day 4 Asset Setup
+
+Day 4 requires NVIDIA datacenter USD assets for the scene. These are large binary
+packs that are NOT committed to git (gitignored under `assets/`).
+
+### Selective Asset Copy
+
+The full datacenter pack is ~10GB but we only need ~244MB of referenced assets.
+The copy script traces USD reference chains (MDL → textures) to copy only what's
+needed to WSL2 native FS for fast Docker I/O.
+
+```bash
+# If assets are on Windows at C:\Users\mel-x\project\starlink\assets\:
+# They're accessible in WSL2 at /mnt/c/Users/mel-x/project/starlink/assets/
+# But we copy selectively to WSL2 native FS (NOT symlink — Docker can't follow)
+
+# The selective copy was done during Day 4 and lives at:
+# ~/project/starlink/assets/datacenter/Assets/DigitalTwin/
+#   ├── Assets/Datacenter/Racks/Rack_42U_A/     (rack geometry + SubUSDs)
+#   ├── Assets/Datacenter/Facilities/Cable_Tray/ (cable tray geometry)
+#   ├── Assets/Datacenter/Power_Distribution/    (PDU geometry)
+#   └── Materials/                               (MDLs + referenced textures only)
+
+# Docker volume mount (already in docker-compose.yml):
+# ./assets:/workspace/starlink/assets:ro
+```
+
+### Building the Scene
+
+```bash
+docker compose run starlink
+/isaac-sim/python.sh scripts/build_datacenter_scene.py
+# Output: scenes/datacenter_v1.usda
+```
+
+### Running with Scene + Wind + Thermal
+
+```bash
+/isaac-sim/python.sh scripts/starlink_standalone.py --headless --num-steps 1000
+# Loads datacenter scene, enables AC wind disturbance, logs PUE metrics
+```
+
+### Known: Vulkan Not Available in Headless Docker
+
+Isaac Sim's Vulkan renderer fails in some WSL2 Docker configs (`ERROR_INCOMPATIBLE_DRIVER`).
+PhysX falls back to CPU solver — **physics simulation still works correctly**.
+Screenshots and RTX rendering require Vulkan to be resolved (WSLg or native display).
+
+---
+
 ## Day 1 Success Checklist
 
 - [ ] Repo migrated to `~/project/starlink` (WSL2 native ext4, NOT `/mnt/c/`)

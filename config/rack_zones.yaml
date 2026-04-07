@@ -1,24 +1,38 @@
 # Server Rack Zones — 12 racks across 3 aisles
-# Placeholder — positions set during Day 4 scene construction
+# Updated Day 4 with real positions from rack_layout.yaml
+#
+# Layout: 3 rows (A, B, C), 4 racks per row
+# Row A: X=0.0, faces +X into hot_aisle_1
+# Row B: X=2.07, faces -X into hot_aisle_1 (also backs onto hot_aisle_2)
+# Row C: X=4.14, faces -X into hot_aisle_2
+# Y positions: -0.9, -0.3, 0.3, 0.9 (0.6m spacing)
+
 aisles:
   - id: 1
+    type: hot
+    center_x: 1.035
     racks:
-      - {id: A1, row: left, position: [0, 0, 0]}
-      - {id: A2, row: left, position: [0, 0, 0]}
-      - {id: A3, row: right, position: [0, 0, 0]}
-      - {id: A4, row: right, position: [0, 0, 0]}
+      - {id: A1, row: A, position: [0.0, -0.9, 0.0], facing: "+X"}
+      - {id: A2, row: A, position: [0.0, -0.3, 0.0], facing: "+X"}
+      - {id: B1, row: B, position: [2.07, -0.9, 0.0], facing: "-X"}
+      - {id: B2, row: B, position: [2.07, -0.3, 0.0], facing: "-X"}
   - id: 2
+    type: hot
+    center_x: 3.105
     racks:
-      - {id: B1, row: left, position: [0, 0, 0]}
-      - {id: B2, row: left, position: [0, 0, 0]}
-      - {id: B3, row: right, position: [0, 0, 0]}
-      - {id: B4, row: right, position: [0, 0, 0]}
+      - {id: A3, row: A, position: [0.0, 0.3, 0.0], facing: "+X"}
+      - {id: A4, row: A, position: [0.0, 0.9, 0.0], facing: "+X"}
+      - {id: B3, row: B, position: [2.07, 0.3, 0.0], facing: "-X"}
+      - {id: B4, row: B, position: [2.07, 0.9, 0.0], facing: "-X"}
   - id: 3
+    type: hot
+    center_x: 3.105
     racks:
-      - {id: C1, row: left, position: [0, 0, 0]}
-      - {id: C2, row: left, position: [0, 0, 0]}
-      - {id: C3, row: right, position: [0, 0, 0]}  # Hot rack — trends to 90C
-      - {id: C4, row: right, position: [0, 0, 0]}
+      - {id: C1, row: C, position: [4.14, -0.9, 0.0], facing: "-X"}
+      - {id: C2, row: C, position: [4.14, -0.3, 0.0], facing: "-X"}
+      - {id: C3, row: C, position: [4.14, 0.3, 0.0], facing: "-X"}  # Hot rack — trends to 90C
+      - {id: C4, row: C, position: [4.14, 0.9, 0.0], facing: "-X"}
+
 thermal:
   anomaly_threshold_c: 85
   warning_threshold_c: 80
