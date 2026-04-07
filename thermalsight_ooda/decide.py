@@ -30,9 +30,9 @@ class DecideModule:
         g=9.81,
         integral_limit=5.0,
     ):
-        self._Kp = np.diag(Kp or [10.0, 10.0, 15.0])
-        self._Kd = np.diag(Kd or [8.5, 8.5, 12.0])
-        self._Ki = np.diag(Ki or [1.5, 1.5, 3.0])
+        self._Kp = np.diag(Kp or [10.0, 10.0, 18.0])
+        self._Kd = np.diag(Kd or [8.5, 8.5, 13.0])
+        self._Ki = np.diag(Ki or [1.5, 1.5, 4.0])
         self._Kr = np.diag(Kr or [3.5, 3.5, 3.5])
         self._Kw = np.diag(Kw or [0.5, 0.5, 0.5])
         self._mass = mass
