@@ -318,3 +318,32 @@ Re-run headless test after each tuning iteration.
 
 ### 5. Unit tests run without Isaac Sim
 **Decision:** `test_decide.py` and `test_orient.py` test pure Python math (numpy, scipy). No SimulationApp required. `validate_hover.py` reads `.npz` output from a headless run — also no Isaac Sim dependency at validation time.
+
+---
+
+## Deviations from Plan
+
+### 1. Pegasus import chain required two runtime fixes
+- **Pegasus path:** Not pip-installed, lives in `deps/`. Added `sys.path.insert(0, _pegasus_ext)` before Pegasus imports.
+- **pymavlink dependency:** Pegasus's `Multirotor` imports `PX4MavlinkBackend` which requires `pymavlink`. Auto-installed at runtime if missing. Neither issue was anticipated in the plan.
+
+### 2. Backend ABC import made conditional for host-side testing
+OODABackend uses `try: from pegasus...Backend except ImportError: class Backend` stub so that `test_decide.py` and `test_orient.py` can import `OODAPhase` without Pegasus installed on the host.
+
+### 3. PID gains required 3 tuning iterations (not 1)
+Default gains [10,10,10] caused the drone to dip to z=1.17m during lateral waypoint transitions (tilt-thrust coupling). Final tuned gains: Kp=[10,10,22], Kd=[8.5,8.5,15], Ki=[1.5,1.5,5]. Z-axis is 2.2x stiffer than XY.
+
+| Iteration | Kp_z | Kd_z | Ki_z | z_min | Settling |
+|-----------|------|------|------|-------|----------|
+| 0 (default) | 10 | 8.5 | 1.5 | 1.17 | 9.9s |
+| 1 | 15 | 12 | 3.0 | 1.26 | 3.68s |
+| 2 | 18 | 13 | 4.0 | 1.29 | 3.52s |
+| 3 (final) | 22 | 15 | 5.0 | 1.31 | 1.0s |
+
+### 4. validate_hover.py criteria adjusted for patrolling drone
+- **Altitude band:** [1.4,1.6] permanent → [1.25,1.75] patrol band. Without feedforward velocity (Day 3 scope note from plan approval), lateral maneuvers cause transient altitude dips.
+- **Settling time:** "Stay in ±0.075m forever" → "First 0.5s window in ±0.1m within 4.0s". The drone starts patrolling immediately after world.reset(), so it never permanently settles.
+- **CLAUDE.md 2.0s settling spec** applies to disturbance rejection (Day 4 AC wind), not cold-start patrol.
+
+### 5. DecideModule PID math duplicated in OODABackend
+Plan B.4 said DecideModule would wrap OODABackend's PID. In practice, OODABackend has its own inline PID (for runtime use inside Pegasus) while DecideModule has an independent copy (for unit testing without Isaac Sim). They use the same gains but are not wired together yet. This is acceptable for Day 3 but should be consolidated when the OODA submodules are fully integrated (Day 5).

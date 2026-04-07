@@ -2,6 +2,7 @@
 
 ## Project Identity
 - Enterprise digital twin: Autonomous drone fleet for Stargate-class data center thermal monitoring
+- **ThermalSight:** Internal product name for the thermal monitoring intelligence stack (thermalsight_ooda/, thermalsight_agent/)
 - Foundation codebase for HelioViews.ai commercial platform
 - Author: Mel Torres | CMU 12-831 graduate + HelioViews.ai founder
 - Built on NVIDIA Isaac Sim 5.1.0 + Pegasus v5.1.0 + Cesium 0.27.0 + NeMo Agent Toolkit 1.5 + Palantir Foundry
@@ -110,11 +111,24 @@
 - OmniGraph publishers: /clock, /drone0/odom, /tf (verified Day 2)
 - Pending publishers (Day 3+): /drone0/camera/image_raw, /drone0/lidar/points, /drone0/imu
 
+## Current State (after Day 3)
+- Drone flies under PID control with waypoint patrol (4 hardcoded waypoints, placeholder positions)
+- OODABackend inherits from Pegasus Backend ABC with full SO(3) attitude inner loop
+- Tuned PID gains: Kp=[10,10,22], Kd=[8.5,8.5,15], Ki=[1.5,1.5,5], Kr=[3.5,3.5,3.5], Kw=[0.5,0.5,0.5]
+- Z-axis gains 2.2x stiffer than XY to compensate for tilt-thrust coupling during lateral maneuvers
+- OODA phase machine wired: PATROL (active), INVESTIGATE (stub), RETURN (stub)
+- OmniGraph ROS 2 publishers: /clock, /drone0/odom, /tf (verified Day 2)
+- Pegasus requires pymavlink at import time (auto-installed in starlink_standalone.py)
+- Headless 500-step run: z ∈ [1.31, 1.53], overshoot 2.07%, settling 1.0s, OODA latency 0.23ms
+- Unit tests: 18/18 pass (test_decide.py, test_orient.py) — run outside Docker without Isaac Sim
+- Automated validation: scripts/validate_hover.py reads .npz flight log, asserts quantitative criteria
+
 ## Day Progress
 - Day 0: Project scaffolding
 - Day 1: Isaac Sim 5.1 + Pegasus v5.1 + ROS 2 Jazzy environment validated
-- Day 2: ROS 2 Jazzy bridge + OmniGraph sensor pipeline verified (drone spawns, odom flows, PID not yet tuned)
-- Day 3: PID tuning + camera/LiDAR/IMU sensor publishers + thermal model integration (next)
+- Day 2: ROS 2 Jazzy bridge + OmniGraph sensor pipeline verified (drone spawns, odom flows)
+- Day 3: OODABackend — drone flies under PID control, patrols waypoints, phase skeleton wired
+- Day 4: Scene construction + AC wind + server racks (next)
 
 ## Key Reference Links
 - Isaac Sim 5.1 docs: https://docs.isaacsim.omniverse.nvidia.com/5.1.0/

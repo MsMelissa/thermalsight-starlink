@@ -30,7 +30,8 @@ OODA decision loop at three timescales:
 | 0 | Project scaffolding | Done |
 | 1 | Isaac Sim 5.1 + Pegasus v5.1 + ROS 2 Jazzy environment | Done |
 | 2 | ROS 2 bridge + OmniGraph sensor pipeline verified | Done |
-| 3 | PID tuning + camera/LiDAR/IMU + thermal model | Next |
+| 3 | OODABackend — drone flies under PID control | Done |
+| 4 | Scene construction + AC wind + server racks | Next |
 
 ## Quick Start
 
@@ -40,7 +41,10 @@ docker compose build
 docker compose run starlink
 
 # Inside container:
-python scripts/starlink_standalone.py --headless --num-steps 500
+/isaac-sim/python.sh scripts/starlink_standalone.py --headless --num-steps 500
+
+# Validate hover (after sim completes):
+/isaac-sim/python.sh scripts/validate_hover.py --log logs/ooda_flight_log.npz
 ```
 
 ## Author
