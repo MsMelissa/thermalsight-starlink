@@ -57,10 +57,11 @@ class OODABackend(Backend):
         - start() / stop() / reset() → simulation lifecycle callbacks
     """
 
-    def __init__(self, vehicle_id: int = 0):
+    def __init__(self, vehicle_id: int = 0, wind_manager=None):
         super().__init__(config=None)
 
         self._vehicle_id = vehicle_id
+        self._wind_manager = wind_manager
 
         # Guard: don't send commands until we have state
         self._received_first_state = False
@@ -246,6 +247,17 @@ class OODABackend(Backend):
 
         # --- ACT ---
         self._act(control_output)
+
+        # --- WIND DISTURBANCE (external force on rigid body) ---
+        if self._wind_manager is not None and self._vehicle is not None:
+            wind_force = self._wind_manager.compute_net_force(self._position)
+            if np.linalg.norm(wind_force) > 0.01:
+                try:
+                    self._vehicle.apply_force(
+                        wind_force.tolist(), body_part="/body"
+                    )
+                except Exception:
+                    pass  # apply_force not available outside Isaac Sim
 
         # --- LOGGING ---
         elapsed_ms = (time.perf_counter_ns() - loop_start_ns) / 1_000_000

@@ -111,16 +111,21 @@
 - OmniGraph publishers: /clock, /drone0/odom, /tf (verified Day 2)
 - Pending publishers (Day 3+): /drone0/camera/image_raw, /drone0/lidar/points, /drone0/imu
 
-## Current State (after Day 3)
-- Drone flies under PID control with waypoint patrol (4 hardcoded waypoints, placeholder positions)
-- OODABackend inherits from Pegasus Backend ABC with full SO(3) attitude inner loop
+## Current State (after Day 4)
+- Data center scene: 12 instanced 42U racks (3 rows × 4), 2 PDUs, 2 cable trays, 3 AC stand-ins
+- Scene saved as scenes/datacenter_v1.usda, loaded by default in starlink_standalone.py
+- NVIDIA datacenter asset pack selectively copied (244MB) to assets/datacenter/ on WSL2 native FS
+- Assets gitignored; Docker volume mount in docker-compose.yml for container access
+- AC wind disturbance: 3 zones (6N, 3m radius, linear falloff + Gaussian turbulence)
+- Wind applied to drone rigid body via Pegasus vehicle.apply_force() — PID rejects disturbance
+- Rack thermal visualization: OmniPBR emissive color ramp (blue 20C → green 35C → yellow 50C → red 65C)
+- StubThermalField: sinusoidal temperature cycling for Day 4 visual validation (replaced Day 5)
+- DataCenterMetrics: PUE computation (cooling overhead model) + GPU utilization ramp (40%→100% over 60s)
+- Patrol waypoints loaded from config/rack_layout.yaml (hot aisle 1 + hot aisle 2 circuit)
+- OODABackend now accepts wind_manager parameter for external disturbance injection
 - Tuned PID gains: Kp=[10,10,22], Kd=[8.5,8.5,15], Ki=[1.5,1.5,5], Kr=[3.5,3.5,3.5], Kw=[0.5,0.5,0.5]
-- Z-axis gains 2.2x stiffer than XY to compensate for tilt-thrust coupling during lateral maneuvers
-- OODA phase machine wired: PATROL (active), INVESTIGATE (stub), RETURN (stub)
 - OmniGraph ROS 2 publishers: /clock, /drone0/odom, /tf (verified Day 2)
-- Pegasus requires pymavlink at import time (auto-installed in starlink_standalone.py)
-- Headless 500-step run: z ∈ [1.31, 1.53], overshoot 2.07%, settling 1.0s, OODA latency 0.23ms
-- Unit tests: 18/18 pass (test_decide.py, test_orient.py) — run outside Docker without Isaac Sim
+- Unit tests: 27/27 pass (test_decide.py, test_orient.py, test_wind_disturbance.py)
 - Automated validation: scripts/validate_hover.py reads .npz flight log, asserts quantitative criteria
 
 ## Day Progress
@@ -128,7 +133,8 @@
 - Day 1: Isaac Sim 5.1 + Pegasus v5.1 + ROS 2 Jazzy environment validated
 - Day 2: ROS 2 Jazzy bridge + OmniGraph sensor pipeline verified (drone spawns, odom flows)
 - Day 3: OODABackend — drone flies under PID control, patrols waypoints, phase skeleton wired
-- Day 4: Scene construction + AC wind + server racks (next)
+- Day 4: Data center scene + AC wind disturbance + thermal rack visualization + PUE metrics
+- Day 5: Full stochastic thermal model + INVESTIGATE phase wiring (next)
 
 ## Key Reference Links
 - Isaac Sim 5.1 docs: https://docs.isaacsim.omniverse.nvidia.com/5.1.0/

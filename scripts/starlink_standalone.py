@@ -66,7 +66,7 @@ def parse_args():
     parser.add_argument(
         "--scene",
         type=str,
-        default="",
+        default="/workspace/starlink/scenes/datacenter_v1.usda",
         help="Path to USD scene file (empty = create new scene)",
     )
     parser.add_argument(
@@ -125,9 +125,19 @@ def main():
     # Project imports
     sys.path.insert(0, "/workspace/starlink")
     from thermalsight_ooda.ooda_backend import OODABackend
+    from thermalsight_ooda.wind_disturbance import WindDisturbanceManager
+    from thermalsight_ooda.datacenter_metrics import DataCenterMetrics, StubThermalField
 
     # Ensure logs directory exists for flight data
     os.makedirs("/workspace/starlink/logs", exist_ok=True)
+
+    # -------------------------------------------------------------------------
+    # Step 2b: Initialize wind disturbance from rack layout config
+    # -------------------------------------------------------------------------
+    wind_manager = WindDisturbanceManager(
+        config_path="/workspace/starlink/config/rack_layout.yaml"
+    )
+    print(f"[Starlink] Wind manager: {len(wind_manager.zones)} AC zones loaded")
 
     # -------------------------------------------------------------------------
     # Step 3: Create World with 50Hz physics (PID layer frequency)
@@ -140,16 +150,28 @@ def main():
     print("[Starlink] World created (50Hz physics, 30Hz render)")
 
     # -------------------------------------------------------------------------
-    # Step 4: Load or create scene
+    # Step 4: Load datacenter scene as USD reference (NOT open_stage)
     # -------------------------------------------------------------------------
-    if args.scene and args.scene.strip():
-        print(f"[Starlink] Loading scene: {args.scene}")
-        omni.usd.get_context().open_stage(args.scene)
+    # open_stage() crashes OmniGraph in headless-no-Vulkan mode (segfault in
+    # omni.graph.image.core during stage replacement). Instead, we add the
+    # scene as a reference on /World/DataCenter, which merges it into the
+    # existing stage non-destructively.
+    from pxr import Usd
+
+    _scene_loaded = False
+    if args.scene and args.scene.strip() and os.path.isfile(args.scene):
+        print(f"[Starlink] Loading scene via reference: {args.scene}")
+        stage = omni.usd.get_context().get_stage()
+        # The datacenter scene's default prim is /World which contains
+        # DataCenter, Lights, GroundPlane, PhysicsScene. We reference
+        # the whole scene under a prim so it merges into our stage.
+        scene_prim = stage.DefinePrim("/World/DataCenterScene", "Xform")
+        scene_prim.GetReferences().AddReference(args.scene)
         simulation_app.update()
+        _scene_loaded = True
+        print("[Starlink] Datacenter scene referenced into stage")
     else:
-        print("[Starlink] Creating new empty scene")
-        # The warehouse scene will be built in Day 4
-        # For now, create a ground plane for gravity testing
+        print("[Starlink] No scene file — creating default ground plane")
         world.scene.add_default_ground_plane()
 
     # -------------------------------------------------------------------------
@@ -171,16 +193,16 @@ def main():
     # Aerodynamic drag model
     iris_config.drag = LinearDrag()
 
-    # Backends: OODABackend handles flight control.
+    # Backends: OODABackend handles flight control + wind disturbance rejection.
     # ROS 2 telemetry is published via OmniGraph (Day 2), not Pegasus ROS2Backend.
-    ooda_backend = OODABackend(vehicle_id=0)
+    ooda_backend = OODABackend(vehicle_id=0, wind_manager=wind_manager)
     iris_config.backends = [ooda_backend]
 
     # -------------------------------------------------------------------------
-    # Step 7: Spawn drone at hover position above Aisle 1
+    # Step 7: Spawn drone at hover position above hot aisle 1
     # -------------------------------------------------------------------------
-    # Phase 1: single drone, Aisle 1, hover at 1.5m
-    initial_position = np.array([0.0, 0.0, 1.5])  # Adjusted in Day 4 for actual scene
+    # Phase 1: single drone, hot aisle 1 start, hover at 1.5m
+    initial_position = np.array([1.035, -1.5, 1.5])  # Hot aisle 1 start
     initial_orientation = np.array(
         [0.0, 0.0, 0.0, 1.0]
     )  # Identity quaternion [qx,qy,qz,qw]
@@ -272,7 +294,49 @@ def main():
         print("[Starlink] ROS 2 topics will not be published")
 
     # -------------------------------------------------------------------------
-    # Step 9: Reset world and start simulation
+    # Step 9: Initialize thermal visualization + metrics
+    # -------------------------------------------------------------------------
+    import yaml
+
+    rack_visualizer = None
+    stub_thermal = None
+    dc_metrics = None
+
+    with open("/workspace/starlink/config/rack_layout.yaml") as f:
+        layout_cfg = yaml.safe_load(f)
+
+    # When scene is loaded via reference, the scene's default prim (World)
+    # becomes the reference root, so children appear at:
+    # /World/DataCenterScene/DataCenter/Row_A/rack_01  (not .../World/DataCenter/...)
+    _scene_prefix = "/World/DataCenterScene" if _scene_loaded else "/World"
+    rack_prim_paths = [
+        f"{_scene_prefix}/DataCenter/Row_{r['row']}/{r['id']}"
+        for r in layout_cfg["racks"]
+    ]
+
+    # Rack visualizer needs the stage after scene is loaded
+    try:
+        stage = omni.usd.get_context().get_stage()
+        from thermalsight_ooda.rack_visualizer import RackVisualizer
+
+        rack_visualizer = RackVisualizer(stage, rack_prim_paths)
+        print("[Starlink] RackVisualizer initialized")
+    except Exception as e:
+        print(f"[Starlink] RackVisualizer init failed: {e}")
+
+    stub_thermal = StubThermalField(num_racks=12)
+    dc_metrics = DataCenterMetrics(num_racks=12)
+    print("[Starlink] StubThermalField + DataCenterMetrics initialized")
+
+    # Update patrol waypoints from config
+    patrol_wps = layout_cfg.get("patrol_waypoints", {}).get("drone0", [])
+    if patrol_wps:
+        ooda_backend._patrol_waypoints = [np.array(wp) for wp in patrol_wps]
+        ooda_backend._target_position = ooda_backend._patrol_waypoints[0].copy()
+        print(f"[Starlink] Patrol waypoints updated: {len(patrol_wps)} points")
+
+    # -------------------------------------------------------------------------
+    # Step 10: Reset world and start simulation
     # -------------------------------------------------------------------------
     world.reset()
     print("[Starlink] World reset. Starting simulation...")
@@ -285,11 +349,36 @@ def main():
             world.step(render=True)
             step_count += 1
 
-            # Periodic status logging
-            if step_count % 250 == 0:  # Every ~5 seconds at 50Hz
-                state = iris.state
-                pos = state.position if hasattr(state, "position") else "N/A"
-                print(f"[Starlink] Step {step_count} | Drone position: {pos}")
+            # --- Thermal update at ~1Hz (every 50 physics steps) ---
+            if step_count % 50 == 0 and stub_thermal is not None:
+                sim_time = step_count / 50.0
+                temps = stub_thermal.get_temperatures(sim_time)
+                utilization = dc_metrics.compute_utilization_ramp(sim_time)
+                pue = dc_metrics.compute_pue(temps, utilization)
+
+                # Update rack emissive colors
+                if rack_visualizer is not None:
+                    rack_visualizer.update_all(temps)
+
+                # Log every 5 seconds
+                if step_count % 250 == 0:
+                    state = iris.state
+                    pos = state.position if hasattr(state, "position") else "N/A"
+                    # Find hottest rack
+                    hot_id = max(temps, key=temps.get)
+                    hot_temp = temps[hot_id]
+                    status = (
+                        "ANOMALY" if hot_temp > 85
+                        else "HOT" if hot_temp > 65
+                        else "WARM" if hot_temp > 50
+                        else "OK"
+                    )
+                    print(
+                        f"[t={sim_time:.1f}s] PUE={pue:.2f} | "
+                        f"Util={utilization:.2f} | "
+                        f"{hot_id}={hot_temp:.1f}C ({status}) | "
+                        f"Drone pos={pos}"
+                    )
 
             # Exit after N steps if specified
             if args.num_steps > 0 and step_count >= args.num_steps:

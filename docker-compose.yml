@@ -32,6 +32,8 @@ services:
     volumes:
       # Mount project source for live development
       - .:/workspace/starlink
+      # NVIDIA datacenter assets (selective copy on WSL2 native FS)
+      - ./assets:/workspace/starlink/assets:ro
       # Persist Isaac Sim caches across container restarts
       - isaac-cache:/root/.cache/ov
       - isaac-data:/root/.local/share/ov/data

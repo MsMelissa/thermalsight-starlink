@@ -41,6 +41,9 @@ logs/*.npz
 .DS_Store
 Thumbs.db
 
+# Assets (multi-GB binary packs — do not commit)
+assets/
+
 # Secrets
 .env
 *.pem
