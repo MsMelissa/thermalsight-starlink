@@ -52,10 +52,13 @@
 - Pegasus ROS2Backend DISABLED — ABI crash from mixed system/bundled Jazzy shared libraries (Day 2 finding)
 
 ## Scene: Mock Stargate Data Center
-- Warehouse environment (Isaac Sim asset or custom USD)
-- 12 server rack USD assets (use NVIDIA USD Search API at build.nvidia.com/nvidia/usdsearch to find realistic racks)
-- Racks visualize temperature via emissive material color (blue -> yellow -> red) driven by Python thermal model
-- AC units with PhysX force field zones (wind disturbance for PID rejection testing)
+- 12 NVIDIA 42U server racks from datacenter asset pack (selectively copied, 244MB on WSL2 native FS)
+- 3 rows × 4 racks, hot/cold aisle layout (rack_layout.yaml defines all positions)
+- Scene built by scripts/build_datacenter_scene.py → scenes/datacenter_v1.usda
+- Scene loaded as USD reference (NOT open_stage — crashes OmniGraph without Vulkan)
+- Racks visualize temperature via OmniPBR emissive color ramp (blue 20C → green 35C → yellow 50C → red 65C)
+- 3 AC unit stand-ins (box geometry) at hot aisle ends — visual anchors for wind force cones
+- 2 PDUs at row ends, 2 overhead cable trays, overhead + aisle strip lighting
 - Geospatially placed at Abilene, TX (32.4487N, 99.7331W) via Cesium for Omniverse
 - Ambient temperature sensor on exterior wall (>100F triggers preemptive cooling boost)
 
@@ -78,10 +81,12 @@
 - Status levels: normal (<80C), warning (80-85C), anomaly (>85C)
 
 ## Wind Disturbance Model
-- AC units modeled as PhysX force cones using set_external_force_and_torque()
-- Force falloff: linear with distance from AC outlet
-- Turbulence: Gaussian noise added to base force vector
-- PID must reject this disturbance — provides "turbulence rejection" experiment
+- 3 AC zones defined in config/rack_layout.yaml (position, direction, force_N, radius)
+- ACWindZone: directional force cone, linear falloff with distance, Gaussian turbulence (σ=0.3)
+- WindDisturbanceManager: loads zones from YAML, computes net force at drone position
+- Force applied via Pegasus vehicle.apply_force("/body") — external disturbance on rigid body
+- PID controller rejects this disturbance to maintain patrol trajectory
+- Force_N=6.0, radius=3.0m (conservative start; increase for harder rejection testing)
 
 ## Success Criteria
 - Trajectory overshoot < 5%

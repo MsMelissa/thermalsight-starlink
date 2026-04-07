@@ -31,7 +31,8 @@ OODA decision loop at three timescales:
 | 1 | Isaac Sim 5.1 + Pegasus v5.1 + ROS 2 Jazzy environment | Done |
 | 2 | ROS 2 bridge + OmniGraph sensor pipeline verified | Done |
 | 3 | OODABackend — drone flies under PID control | Done |
-| 4 | Scene construction + AC wind + server racks | Next |
+| 4 | Data center scene + AC wind + thermal visualization + PUE | Done |
+| 5 | Full stochastic thermal model + INVESTIGATE phase | Next |
 
 ## Quick Start
 
@@ -40,12 +41,20 @@ OODA decision loop at three timescales:
 docker compose build
 docker compose run starlink
 
-# Inside container:
-/isaac-sim/python.sh scripts/starlink_standalone.py --headless --num-steps 500
+# Build the datacenter scene (one-time):
+/isaac-sim/python.sh scripts/build_datacenter_scene.py
+
+# Run simulation with scene + wind + thermal feedback:
+/isaac-sim/python.sh scripts/starlink_standalone.py --headless --num-steps 1000
 
 # Validate hover (after sim completes):
 /isaac-sim/python.sh scripts/validate_hover.py --log logs/ooda_flight_log.npz
 ```
+
+## Asset Setup
+
+The NVIDIA datacenter USD assets (~244MB selective copy) are required but not committed to git.
+See `docs/setup-guide.md` § "Day 4 Asset Setup" for copy instructions.
 
 ## Author
 
