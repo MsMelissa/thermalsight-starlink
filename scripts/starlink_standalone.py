@@ -150,36 +150,44 @@ def main():
     print("[Starlink] World created (50Hz physics, 30Hz render)")
 
     # -------------------------------------------------------------------------
-    # Step 4: Load datacenter scene as USD reference (NOT open_stage)
+    # Step 4: Initialize Pegasus + load Warehouse environment
     # -------------------------------------------------------------------------
-    # open_stage() crashes OmniGraph in headless-no-Vulkan mode (segfault in
-    # omni.graph.image.core during stage replacement). Instead, we add the
-    # scene as a reference on /World/DataCenter, which merges it into the
-    # existing stage non-destructively.
+    pegasus_interface = PegasusInterface()
+    pegasus_interface._world = world
+    print("[Starlink] Pegasus interface initialized")
+
+    # Load Pegasus Warehouse environment (walls, ceiling, floor, lights, physics).
+    # This goes to /World/layout. Our datacenter contents layer on top.
+    try:
+        import isaacsim.storage.native as nucleus
+
+        nvidia_assets_path = nucleus.get_assets_root_path()
+        warehouse_usd = nvidia_assets_path + "/Isaac/Environments/Simple_Warehouse/warehouse.usd"
+        pegasus_interface.load_asset(warehouse_usd, "/World/layout")
+        print("[Starlink] Pegasus Warehouse environment loaded at /World/layout")
+    except Exception as e:
+        print(f"[Starlink] Warehouse environment not available: {e}")
+        print("[Starlink] Falling back to default ground plane")
+        world.scene.add_default_ground_plane()
+
+    simulation_app.update()
+
+    # -------------------------------------------------------------------------
+    # Step 5: Layer datacenter contents on top of environment
+    # -------------------------------------------------------------------------
+    # The datacenter scene contains ONLY racks, PDUs, cable trays, AC units,
+    # and materials. No ground/lights/physics (provided by Warehouse above).
     from pxr import Usd
 
     _scene_loaded = False
     if args.scene and args.scene.strip() and os.path.isfile(args.scene):
-        print(f"[Starlink] Loading scene via reference: {args.scene}")
+        print(f"[Starlink] Layering datacenter contents: {args.scene}")
         stage = omni.usd.get_context().get_stage()
-        # The datacenter scene's default prim is /World which contains
-        # DataCenter, Lights, GroundPlane, PhysicsScene. We reference
-        # the whole scene under a prim so it merges into our stage.
         scene_prim = stage.DefinePrim("/World/DataCenterScene", "Xform")
         scene_prim.GetReferences().AddReference(args.scene)
         simulation_app.update()
         _scene_loaded = True
-        print("[Starlink] Datacenter scene referenced into stage")
-    else:
-        print("[Starlink] No scene file — creating default ground plane")
-        world.scene.add_default_ground_plane()
-
-    # -------------------------------------------------------------------------
-    # Step 5: Initialize Pegasus interface
-    # -------------------------------------------------------------------------
-    pegasus_interface = PegasusInterface()
-    pegasus_interface._world = world  # Register our World so Vehicle.__init__ can find it
-    print("[Starlink] Pegasus interface initialized")
+        print("[Starlink] Datacenter contents loaded at /World/DataCenterScene")
 
     # -------------------------------------------------------------------------
     # Step 6: Configure the Iris quadcopter
