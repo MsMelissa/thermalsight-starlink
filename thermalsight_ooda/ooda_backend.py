@@ -80,10 +80,12 @@ class OODABackend(Backend):
         self._sensor_data = {}
 
         # --- Outer loop: Position PID ---
-        # Gains from NonlinearController defaults (validated in Pegasus examples)
-        self._Kp = np.diag([10.0, 10.0, 10.0])
-        self._Kd = np.diag([8.5, 8.5, 8.5])
-        self._Ki = np.diag([1.5, 1.5, 1.5])
+        # Z-axis gains boosted vs XY to maintain altitude during lateral maneuvers.
+        # During waypoint transitions the drone tilts, reducing vertical thrust by
+        # cos(tilt). Stiffer Kp_z/Ki_z/Kd_z compensates for this coupling.
+        self._Kp = np.diag([10.0, 10.0, 15.0])
+        self._Kd = np.diag([8.5, 8.5, 12.0])
+        self._Ki = np.diag([1.5, 1.5, 3.0])
         self._integral_error = np.zeros(3)
         self._integral_limit = 5.0  # Anti-windup clamp
 
