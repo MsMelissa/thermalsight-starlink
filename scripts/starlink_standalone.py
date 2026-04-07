@@ -104,6 +104,14 @@ def main():
     if _pegasus_ext not in sys.path:
         sys.path.insert(0, _pegasus_ext)
 
+    # Pegasus requires pymavlink (pulled in by PX4MavlinkBackend import chain).
+    # Install at runtime if missing — lightweight dep, only needed inside Docker.
+    try:
+        import pymavlink  # noqa: F401
+    except ImportError:
+        import subprocess
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "pymavlink", "-q"])
+
     # Pegasus imports
     from pegasus.simulator.logic.interface.pegasus_interface import PegasusInterface
     from pegasus.simulator.logic.vehicles.multirotor import Multirotor, MultirotorConfig
