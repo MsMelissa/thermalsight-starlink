@@ -99,6 +99,11 @@ def main():
     from isaacsim.core.api import World
     from pxr import Gf, UsdGeom, UsdPhysics  # noqa: F401 — used in Day 4 scene construction
 
+    # Pegasus path: extension source lives in deps/, not pip-installed
+    _pegasus_ext = "/workspace/starlink/deps/pegasus/extensions/pegasus.simulator"
+    if _pegasus_ext not in sys.path:
+        sys.path.insert(0, _pegasus_ext)
+
     # Pegasus imports
     from pegasus.simulator.logic.interface.pegasus_interface import PegasusInterface
     from pegasus.simulator.logic.vehicles.multirotor import Multirotor, MultirotorConfig
