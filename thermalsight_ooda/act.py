@@ -1,7 +1,8 @@
 """ActModule — Motor command execution and alert dispatch.
 
 Converts DecideModule's thrust + torque output into rotor angular velocities
-via the Pegasus vehicle's allocation matrix. Alert dispatch is a Day 6 stub.
+via the Pegasus vehicle's allocation matrix. Alert dispatch logs thermal
+anomalies (Day 6: Palantir Foundry integration).
 """
 
 
@@ -24,10 +25,13 @@ class ActModule:
         return [0.0, 0.0, 0.0, 0.0]
 
     def send_alert(self, alert_payload):
-        """Send thermal alert to Palantir Foundry (non-blocking).
+        """Log thermal alert. Day 6: dispatch to Palantir Foundry.
 
-        Stub for Day 3. Day 6 will implement dual-path client
-        (real Foundry + FastAPI mock fallback) with threaded dispatch.
+        Args:
+            alert_payload: dict with rack_id and temperature, or None.
         """
-        # TODO Day 6: Palantir alert dispatch
-        pass
+        if alert_payload:
+            print(
+                f"[OODA] ALERT: {alert_payload['rack_id']} at "
+                f"{alert_payload['temperature']:.1f}°C"
+            )

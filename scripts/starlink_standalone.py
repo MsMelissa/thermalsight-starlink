@@ -27,7 +27,9 @@ _JAZZY_RCLPY = "/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/rclpy"
 if os.path.isdir(_JAZZY_LIB):
     ld_path = os.environ.get("LD_LIBRARY_PATH", "")
     if _JAZZY_LIB not in ld_path:
-        os.environ["LD_LIBRARY_PATH"] = f"{ld_path}:{_JAZZY_LIB}" if ld_path else _JAZZY_LIB
+        os.environ["LD_LIBRARY_PATH"] = (
+            f"{ld_path}:{_JAZZY_LIB}" if ld_path else _JAZZY_LIB
+        )
     # Remove system Jazzy Python 3.12 packages from PYTHONPATH and sys.path.
     # They cause ABI crashes when mixed with the bundled Python 3.11 rclpy
     # (C assertion failure in rcl_interfaces message conversion).
@@ -110,11 +112,18 @@ def main():
         import pymavlink  # noqa: F401
     except ImportError:
         import subprocess
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "pymavlink", "-q"])
+
+        subprocess.check_call(
+            [sys.executable, "-m", "pip", "install", "pymavlink", "-q"]
+        )
+        import importlib
+
+        importlib.invalidate_caches()
 
     # Pegasus imports
     from pegasus.simulator.logic.interface.pegasus_interface import PegasusInterface
     from pegasus.simulator.logic.vehicles.multirotor import Multirotor, MultirotorConfig
+
     # NOTE: Pegasus ROS2Backend is disabled — it crashes due to ABI mismatch
     # between system Jazzy (Python 3.12) and Isaac Sim's bundled rclpy (Python 3.11).
     # ROS 2 publishing is handled by Isaac Sim's bridge extension + OmniGraph instead.
@@ -126,7 +135,9 @@ def main():
     sys.path.insert(0, "/workspace/starlink")
     from thermalsight_ooda.ooda_backend import OODABackend
     from thermalsight_ooda.wind_disturbance import WindDisturbanceManager
-    from thermalsight_ooda.datacenter_metrics import DataCenterMetrics, StubThermalField
+    from thermalsight_ooda.datacenter_metrics import DataCenterMetrics
+    from thermalsight_ooda.thermal_field_node import ThermalFieldNode
+    from thermalsight_ooda.ambient_temp_node import AmbientTempNode
 
     # Ensure logs directory exists for flight data
     os.makedirs("/workspace/starlink/logs", exist_ok=True)
@@ -162,7 +173,9 @@ def main():
         import isaacsim.storage.native as nucleus
 
         nvidia_assets_path = nucleus.get_assets_root_path()
-        warehouse_usd = nvidia_assets_path + "/Isaac/Environments/Simple_Warehouse/warehouse.usd"
+        warehouse_usd = (
+            nvidia_assets_path + "/Isaac/Environments/Simple_Warehouse/warehouse.usd"
+        )
         pegasus_interface.load_asset(warehouse_usd, "/World/layout")
         print("[Starlink] Pegasus Warehouse environment loaded at /World/layout")
     except Exception as e:
@@ -243,7 +256,10 @@ def main():
                 ],
                 keys.CONNECT: [
                     ("OnTick.outputs:tick", "PublishClock.inputs:execIn"),
-                    ("ReadSimTime.outputs:simulationTime", "PublishClock.inputs:timeStamp"),
+                    (
+                        "ReadSimTime.outputs:simulationTime",
+                        "PublishClock.inputs:timeStamp",
+                    ),
                 ],
             },
         )
@@ -267,12 +283,24 @@ def main():
                 ],
                 keys.CONNECT: [
                     ("OnTick.outputs:tick", "ComputeOdom.inputs:execIn"),
-                    ("ReadSimTime.outputs:simulationTime", "PublishOdom.inputs:timeStamp"),
+                    (
+                        "ReadSimTime.outputs:simulationTime",
+                        "PublishOdom.inputs:timeStamp",
+                    ),
                     ("ComputeOdom.outputs:execOut", "PublishOdom.inputs:execIn"),
                     ("ComputeOdom.outputs:position", "PublishOdom.inputs:position"),
-                    ("ComputeOdom.outputs:orientation", "PublishOdom.inputs:orientation"),
-                    ("ComputeOdom.outputs:linearVelocity", "PublishOdom.inputs:linearVelocity"),
-                    ("ComputeOdom.outputs:angularVelocity", "PublishOdom.inputs:angularVelocity"),
+                    (
+                        "ComputeOdom.outputs:orientation",
+                        "PublishOdom.inputs:orientation",
+                    ),
+                    (
+                        "ComputeOdom.outputs:linearVelocity",
+                        "PublishOdom.inputs:linearVelocity",
+                    ),
+                    (
+                        "ComputeOdom.outputs:angularVelocity",
+                        "PublishOdom.inputs:angularVelocity",
+                    ),
                 ],
             },
         )
@@ -292,7 +320,10 @@ def main():
                 ],
                 keys.CONNECT: [
                     ("OnTick.outputs:tick", "PublishTF.inputs:execIn"),
-                    ("ReadSimTime.outputs:simulationTime", "PublishTF.inputs:timeStamp"),
+                    (
+                        "ReadSimTime.outputs:simulationTime",
+                        "PublishTF.inputs:timeStamp",
+                    ),
                 ],
             },
         )
@@ -307,7 +338,8 @@ def main():
     import yaml
 
     rack_visualizer = None
-    stub_thermal = None
+    thermal_field = None
+    ambient_temp = None
     dc_metrics = None
 
     with open("/workspace/starlink/config/rack_layout.yaml") as f:
@@ -332,9 +364,14 @@ def main():
     except Exception as e:
         print(f"[Starlink] RackVisualizer init failed: {e}")
 
-    stub_thermal = StubThermalField(num_racks=12)
+    _config_path = "/workspace/starlink/config/rack_layout.yaml"
+    thermal_field = ThermalFieldNode(rack_config_path=_config_path, seed=42)
+    ambient_temp = AmbientTempNode(base_temp_f=95.0)
     dc_metrics = DataCenterMetrics(num_racks=12)
-    print("[Starlink] StubThermalField + DataCenterMetrics initialized")
+    print(
+        f"[Starlink] ThermalFieldNode ({len(thermal_field.rack_ids)} racks) "
+        f"+ AmbientTempNode initialized"
+    )
 
     # Update patrol waypoints from config
     patrol_wps = layout_cfg.get("patrol_waypoints", {}).get("drone0", [])
@@ -342,6 +379,20 @@ def main():
         ooda_backend._patrol_waypoints = [np.array(wp) for wp in patrol_wps]
         ooda_backend._target_position = ooda_backend._patrol_waypoints[0].copy()
         print(f"[Starlink] Patrol waypoints updated: {len(patrol_wps)} points")
+
+    # Precompute investigate hover positions: 0.8m in front of rack face at 1.5m altitude
+    investigate_positions = {}
+    for rack in layout_cfg["racks"]:
+        rid = rack["id"]
+        pos = rack["position"]
+        # rotation_deg 0 → face +X → hover at +0.8m X
+        # rotation_deg 180 → face -X → hover at -0.8m X
+        offset_x = 0.8 if rack["rotation_deg"] == 0 else -0.8
+        investigate_positions[rid] = [pos[0] + offset_x, pos[1], 1.5]
+    ooda_backend.set_investigate_positions(investigate_positions)
+    print(
+        f"[Starlink] Investigate positions computed for {len(investigate_positions)} racks"
+    )
 
     # -------------------------------------------------------------------------
     # Step 10: Reset world and start simulation
@@ -353,14 +404,24 @@ def main():
     step_count = 0
     try:
         while simulation_app.is_running():
-            # Step the world (physics + rendering)
+            # Step the world. render=True is required even in headless mode —
+            # it ensures PhysX completes simulate→fetchResults synchronously
+            # before Pegasus backend callbacks read state / apply forces.
+            # Without it, backend reads overlap with physics worker threads.
             world.step(render=True)
             step_count += 1
 
             # --- Thermal update at ~1Hz (every 50 physics steps) ---
-            if step_count % 50 == 0 and stub_thermal is not None:
+            if step_count % 50 == 0 and thermal_field is not None:
                 sim_time = step_count / 50.0
-                temps = stub_thermal.get_temperatures(sim_time)
+                extreme = ambient_temp.is_extreme_heat(sim_time)
+                temps = thermal_field.step(
+                    dt=1.0, sim_time=sim_time, ambient_extreme=extreme
+                )
+
+                # Push thermal data into OODA loop (cached, read at 50Hz)
+                ooda_backend.set_thermal_data(temps)
+
                 utilization = dc_metrics.compute_utilization_ramp(sim_time)
                 pue = dc_metrics.compute_pue(temps, utilization)
 
@@ -372,20 +433,23 @@ def main():
                 if step_count % 250 == 0:
                     state = iris.state
                     pos = state.position if hasattr(state, "position") else "N/A"
-                    # Find hottest rack
                     hot_id = max(temps, key=temps.get)
                     hot_temp = temps[hot_id]
-                    status = (
-                        "ANOMALY" if hot_temp > 85
-                        else "HOT" if hot_temp > 65
-                        else "WARM" if hot_temp > 50
-                        else "OK"
+                    status = thermal_field.get_status(hot_id)
+                    amb_f = ambient_temp.get_temperature_f(sim_time)
+                    anomalies = thermal_field.get_anomalies()
+                    anom_str = (
+                        f" | ANOMALIES: {[a['rack_id'] for a in anomalies]}"
+                        if anomalies
+                        else ""
                     )
                     print(
                         f"[t={sim_time:.1f}s] PUE={pue:.2f} | "
                         f"Util={utilization:.2f} | "
                         f"{hot_id}={hot_temp:.1f}C ({status}) | "
-                        f"Drone pos={pos}"
+                        f"Amb={amb_f:.0f}F | "
+                        f"Phase={ooda_backend.phase.value} | "
+                        f"Drone pos={pos}{anom_str}"
                     )
 
             # Exit after N steps if specified

@@ -49,7 +49,30 @@ class TestOrientUpdate:
 
 
 class TestThermalAlert:
-    def test_stub_returns_none(self, module):
-        """Day 3 stub: check_thermal_alert always returns None."""
+    def test_no_data_returns_none(self, module):
+        """check_thermal_alert returns None when no thermal data provided."""
         assert module.check_thermal_alert() is None
-        assert module.check_thermal_alert(thermal_data={"rack_C3": 90.0}) is None
+        assert module.check_thermal_alert(thermal_data=None) is None
+
+    def test_normal_temps_returns_none(self, module):
+        """check_thermal_alert returns None when all racks are below threshold."""
+        assert (
+            module.check_thermal_alert(thermal_data={"rack_01": 60.0, "rack_02": 75.0})
+            is None
+        )
+
+    def test_anomaly_returns_hottest(self, module):
+        """check_thermal_alert returns the hottest rack above 85°C."""
+        result = module.check_thermal_alert(
+            thermal_data={"rack_01": 60.0, "rack_11": 90.0, "rack_12": 87.0}
+        )
+        assert result is not None
+        assert result["rack_id"] == "rack_11"
+        assert result["temperature"] == 90.0
+
+    def test_update_includes_thermal_alert(self, module, observation):
+        """OrientModule.update() includes thermal_alert in oriented state."""
+        observation["thermal_data"] = {"rack_11": 90.0}
+        result = module.update(observation, OODAPhase.PATROL, np.zeros(3))
+        assert result["thermal_alert"] is not None
+        assert result["thermal_alert"]["rack_id"] == "rack_11"

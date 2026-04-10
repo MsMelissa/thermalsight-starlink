@@ -1,7 +1,8 @@
 """OrientModule — State filtering and context fusion for the OODA loop.
 
-Fuses drone state observation with phase context. Day 3: pass-through with
-phase and target injection. Day 5: thermal anomaly detection (>85C threshold).
+Fuses drone state observation with phase context and thermal anomaly detection.
+check_thermal_alert() returns the hottest rack exceeding the 85°C anomaly
+threshold, or None if all racks are within normal operating range.
 """
 
 
@@ -22,17 +23,32 @@ class OrientModule:
         Returns:
             dict: Oriented state for DecideModule.
         """
+        thermal_alert = self.check_thermal_alert(observation.get("thermal_data"))
         return {
             **observation,
             "phase": phase,
             "target_position": target_position,
+            "thermal_alert": thermal_alert,
         }
 
     def check_thermal_alert(self, thermal_data=None):
-        """Check if any rack exceeds the 85C anomaly threshold.
+        """Check if any rack exceeds the 85°C anomaly threshold.
 
-        Stub for Day 3. Returns None. Day 5 will subscribe to /thermal/field
-        and return (rack_id, temperature, position) when anomaly detected.
+        Args:
+            thermal_data: dict[str, float] from ThermalFieldNode.step().
+
+        Returns:
+            dict with rack_id and temperature for the hottest anomaly, or None.
         """
-        # TODO Day 5: thermal field subscription + anomaly detection
-        return None
+        if thermal_data is None:
+            return None
+        hottest_id = None
+        hottest_temp = 0.0
+        for rack_id, temp in thermal_data.items():
+            if temp > 85.0 and temp > hottest_temp:
+                hottest_id = rack_id
+                hottest_temp = temp
+        if hottest_id is None:
+            return None
+        self._thermal_alert = {"rack_id": hottest_id, "temperature": hottest_temp}
+        return self._thermal_alert

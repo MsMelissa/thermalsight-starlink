@@ -63,6 +63,14 @@ class OODABackend(Backend):
         self._vehicle_id = vehicle_id
         self._wind_manager = wind_manager
 
+        # Thermal field data (cached at 1Hz by simulation loop)
+        self._thermal_data = None
+        self._investigate_positions = {}  # rack_id → [x, y, z] hover position
+        self._phase_transition_cooldown = 2.0  # seconds between phase changes
+        self._last_transition_time = (
+            -self._phase_transition_cooldown
+        )  # allow first trigger
+
         # Guard: don't send commands until we have state
         self._received_first_state = False
 
@@ -114,9 +122,8 @@ class OODABackend(Backend):
         # Motor command output (4 rotors for Iris quadcopter)
         self._motor_references = [0.0, 0.0, 0.0, 0.0]
 
-        # INVESTIGATE phase stub config
-        self._investigate_position = np.array([1.0, 1.5, 1.5])  # Placeholder
-        self._investigate_timeout = 10.0  # seconds
+        # INVESTIGATE phase config
+        self._investigate_timeout = 15.0  # seconds (safety timeout)
 
         # --- Performance logging ---
         self._log_time = []
@@ -151,6 +158,8 @@ class OODABackend(Backend):
         self._integral_error = np.zeros(3)
         self._phase = OODAPhase.PATROL
         self._phase_start_time = 0.0
+        self._last_transition_time = -self._phase_transition_cooldown
+        self._thermal_data = None
         self._current_waypoint_idx = 0
         self._target_position = self._patrol_waypoints[0].copy()
         self._motor_references = [0.0, 0.0, 0.0, 0.0]
@@ -182,6 +191,30 @@ class OODABackend(Backend):
             print(f"[OODABackend] Flight log saved ({len(self._log_time)} samples)")
         except Exception as e:
             print(f"[OODABackend] Failed to save logs: {e}")
+
+    # =========================================================================
+    # Thermal Data Interface (called from simulation loop at ~1Hz)
+    # =========================================================================
+
+    def set_thermal_data(self, thermal_data):
+        """Cache latest thermal field data for use in the OODA loop.
+
+        Called from the simulation loop at ~1Hz. The OODA loop reads this
+        cached data at 50Hz without recomputing.
+
+        Args:
+            thermal_data: dict[str, float] mapping rack_id to temperature °C.
+        """
+        self._thermal_data = thermal_data
+
+    def set_investigate_positions(self, positions):
+        """Set precomputed investigate hover positions for each rack.
+
+        Args:
+            positions: dict mapping rack_id → [x, y, z] investigate position
+                       (0.8m in front of rack face at patrol altitude).
+        """
+        self._investigate_positions = positions
 
     # =========================================================================
     # Pegasus Backend Interface
@@ -253,9 +286,7 @@ class OODABackend(Backend):
             wind_force = self._wind_manager.compute_net_force(self._position)
             if np.linalg.norm(wind_force) > 0.01:
                 try:
-                    self._vehicle.apply_force(
-                        wind_force.tolist(), body_part="/body"
-                    )
+                    self._vehicle.apply_force(wind_force.tolist(), body_part="/body")
                 except Exception:
                     pass  # apply_force not available outside Isaac Sim
 
@@ -287,12 +318,12 @@ class OODABackend(Backend):
             "rotation": self._rotation,
             "angular_velocity": self._angular_velocity,
             "sensors": self._sensor_data,
+            "thermal_data": self._thermal_data,
         }
 
     def _orient(self, observation):
-        """Fuse observation with phase context."""
-        # Phase transition logic
-        self._update_phase()
+        """Fuse observation with phase context and thermal alerts."""
+        self._update_phase(observation.get("thermal_data"))
 
         return {
             **observation,
@@ -300,17 +331,20 @@ class OODABackend(Backend):
             "target_position": self._target_position,
         }
 
-    def _update_phase(self):
-        """Evaluate and execute phase transitions.
+    def _update_phase(self, thermal_data=None):
+        """Evaluate and execute phase transitions with thermal anomaly triggers.
 
-        PATROL: cycle waypoints. Transition to INVESTIGATE is a stub (Day 5).
-        INVESTIGATE: hold position at target. Return after timeout.
-        RETURN: fly home. Resume PATROL on arrival.
+        PATROL: cycle waypoints. Thermal anomaly (>85°C) triggers INVESTIGATE.
+        INVESTIGATE: fly to rack, dwell 3s, then RETURN. Safety timeout 15s.
+        RETURN: fly home (waypoint 0). Resume PATROL on arrival.
         """
         phase_elapsed = self._sim_time - self._phase_start_time
+        cooldown_ok = (
+            self._sim_time - self._last_transition_time
+        ) >= self._phase_transition_cooldown
 
         if self._phase == OODAPhase.PATROL:
-            # Check waypoint reached
+            # Check waypoint reached (not a phase transition — no cooldown)
             dist = np.linalg.norm(self._position - self._target_position)
             if dist < self._waypoint_reach_threshold:
                 self._current_waypoint_idx = (self._current_waypoint_idx + 1) % len(
@@ -323,44 +357,61 @@ class OODABackend(Backend):
                     f"[OODABackend] PATROL: waypoint {self._current_waypoint_idx} "
                     f"→ {self._target_position}"
                 )
-            # TODO Day 5: thermal field triggers INVESTIGATE
-            # if thermal_anomaly_detected:
-            #     self._transition_to(OODAPhase.INVESTIGATE, rack_position)
+
+            # Thermal anomaly triggers INVESTIGATE (requires cooldown)
+            if cooldown_ok and thermal_data is not None:
+                hottest_id = None
+                hottest_temp = 0.0
+                for rack_id, temp in thermal_data.items():
+                    if temp > 85.0 and temp > hottest_temp:
+                        hottest_id = rack_id
+                        hottest_temp = temp
+                if hottest_id is not None and hottest_id in self._investigate_positions:
+                    target = np.array(self._investigate_positions[hottest_id])
+                    print(
+                        f"[OODA] Phase: PATROL → INVESTIGATE | "
+                        f"{hottest_id} at {hottest_temp:.1f}°C"
+                    )
+                    self._transition_to(OODAPhase.INVESTIGATE, target)
 
         elif self._phase == OODAPhase.INVESTIGATE:
-            # Stub: return after timeout
-            if phase_elapsed > self._investigate_timeout:
+            dist = np.linalg.norm(self._position - self._target_position)
+            # Dwell complete: arrived within threshold and held for 3s
+            if dist < self._waypoint_reach_threshold and phase_elapsed > 3.0:
+                print(
+                    f"[OODA] Phase: INVESTIGATE → RETURN | dwell complete "
+                    f"({phase_elapsed:.1f}s)"
+                )
+                self._transition_to(OODAPhase.RETURN)
+            # Safety timeout: 15s
+            elif phase_elapsed > self._investigate_timeout:
+                print(
+                    f"[OODA] Phase: INVESTIGATE → RETURN | timeout "
+                    f"({phase_elapsed:.1f}s)"
+                )
                 self._transition_to(OODAPhase.RETURN)
 
         elif self._phase == OODAPhase.RETURN:
-            # Fly home (waypoint 0). Resume PATROL on arrival.
             dist = np.linalg.norm(self._position - self._patrol_waypoints[0])
             if dist < self._waypoint_reach_threshold:
+                print("[OODA] Phase: RETURN → PATROL | home reached")
                 self._transition_to(OODAPhase.PATROL)
 
     def _transition_to(self, new_phase, target_override=None):
         """Execute a phase transition."""
-        old_phase = self._phase
         self._phase = new_phase
         self._phase_start_time = self._sim_time
+        self._last_transition_time = self._sim_time
         self._integral_error = np.zeros(3)  # Reset integrator on phase change
 
         if new_phase == OODAPhase.PATROL:
             self._current_waypoint_idx = 0
             self._target_position = self._patrol_waypoints[0].copy()
         elif new_phase == OODAPhase.INVESTIGATE:
-            self._target_position = (
-                target_override
-                if target_override is not None
-                else self._investigate_position.copy()
-            )
+            if target_override is not None:
+                self._target_position = target_override.copy()
         elif new_phase == OODAPhase.RETURN:
             self._target_position = self._patrol_waypoints[0].copy()
-
-        print(
-            f"[OODABackend] Phase: {old_phase.value} → {new_phase.value} "
-            f"| target={self._target_position}"
-        )
 
     def _decide(self, oriented_state, dt):
         """Run PID position controller + SO(3) attitude inner loop.

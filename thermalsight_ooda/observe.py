@@ -12,7 +12,15 @@ class ObserveModule:
     def __init__(self):
         self._last_observation = None
 
-    def update(self, position, velocity, rotation, angular_velocity, sensor_data):
+    def update(
+        self,
+        position,
+        velocity,
+        rotation,
+        angular_velocity,
+        sensor_data,
+        thermal_data=None,
+    ):
         """Process vehicle state and sensor readings into structured observation.
 
         Args:
@@ -21,6 +29,7 @@ class ObserveModule:
             rotation: scipy.spatial.transform.Rotation (body attitude).
             angular_velocity: np.ndarray [p, q, r] in FLU body frame.
             sensor_data: dict of sensor_type → data from Pegasus callbacks.
+            thermal_data: dict[str, float] from ThermalFieldNode (cached at 1Hz).
 
         Returns:
             dict: Structured observation for OrientModule.
@@ -31,6 +40,7 @@ class ObserveModule:
             "rotation": rotation,
             "angular_velocity": angular_velocity,
             "sensors": sensor_data,
+            "thermal_data": thermal_data,
         }
         return self._last_observation
 
