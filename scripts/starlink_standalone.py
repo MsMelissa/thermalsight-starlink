@@ -138,6 +138,7 @@ def main():
     from thermalsight_ooda.datacenter_metrics import DataCenterMetrics
     from thermalsight_ooda.thermal_field_node import ThermalFieldNode
     from thermalsight_ooda.ambient_temp_node import AmbientTempNode
+    from thermalsight_ooda.mpc_optimizer import ThermalMPCOptimizer
 
     # Ensure logs directory exists for flight data
     os.makedirs("/workspace/starlink/logs", exist_ok=True)
@@ -367,10 +368,11 @@ def main():
     _config_path = "/workspace/starlink/config/rack_layout.yaml"
     thermal_field = ThermalFieldNode(rack_config_path=_config_path, seed=42)
     ambient_temp = AmbientTempNode(base_temp_f=95.0)
+    mpc_optimizer = ThermalMPCOptimizer(target_temp=75.0, max_cooling_boost=2.0)
     dc_metrics = DataCenterMetrics(num_racks=12)
     print(
         f"[Starlink] ThermalFieldNode ({len(thermal_field.rack_ids)} racks) "
-        f"+ AmbientTempNode initialized"
+        f"+ AmbientTempNode + MPC initialized"
     )
 
     # Update patrol waypoints from config
@@ -390,6 +392,7 @@ def main():
         offset_x = 0.8 if rack["rotation_deg"] == 0 else -0.8
         investigate_positions[rid] = [pos[0] + offset_x, pos[1], 1.5]
     ooda_backend.set_investigate_positions(investigate_positions)
+    ooda_backend.set_mpc_optimizer(mpc_optimizer, thermal_field)
     print(
         f"[Starlink] Investigate positions computed for {len(investigate_positions)} racks"
     )
@@ -414,13 +417,21 @@ def main():
             # --- Thermal update at ~1Hz (every 50 physics steps) ---
             if step_count % 50 == 0 and thermal_field is not None:
                 sim_time = step_count / 50.0
+                amb_f = ambient_temp.get_temperature_f(sim_time)
                 extreme = ambient_temp.is_extreme_heat(sim_time)
                 temps = thermal_field.step(
                     dt=1.0, sim_time=sim_time, ambient_extreme=extreme
                 )
 
-                # Push thermal data into OODA loop (cached, read at 50Hz)
+                # Push thermal + ambient data into OODA loop
                 ooda_backend.set_thermal_data(temps)
+                ooda_backend.set_ambient_temp_f(amb_f)
+
+                if extreme and step_count % 250 == 0:
+                    print(
+                        f"[Ambient] Exterior temp {amb_f:.1f}°F — "
+                        f"1.3x cooling boost active"
+                    )
 
                 utilization = dc_metrics.compute_utilization_ramp(sim_time)
                 pue = dc_metrics.compute_pue(temps, utilization)
@@ -436,7 +447,6 @@ def main():
                     hot_id = max(temps, key=temps.get)
                     hot_temp = temps[hot_id]
                     status = thermal_field.get_status(hot_id)
-                    amb_f = ambient_temp.get_temperature_f(sim_time)
                     anomalies = thermal_field.get_anomalies()
                     anom_str = (
                         f" | ANOMALIES: {[a['rack_id'] for a in anomalies]}"

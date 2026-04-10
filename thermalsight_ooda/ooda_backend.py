@@ -71,6 +71,12 @@ class OODABackend(Backend):
             -self._phase_transition_cooldown
         )  # allow first trigger
 
+        # MPC optimizer (set by simulation loop)
+        self._mpc_optimizer = None
+        self._thermal_field = None  # Reference for applying cooling boosts
+        self._ambient_temp_f = 95.0  # Cached ambient temp for MPC
+        self._investigate_rack_id = None  # Track which rack we're investigating
+
         # Guard: don't send commands until we have state
         self._received_first_state = False
 
@@ -160,6 +166,7 @@ class OODABackend(Backend):
         self._phase_start_time = 0.0
         self._last_transition_time = -self._phase_transition_cooldown
         self._thermal_data = None
+        self._investigate_rack_id = None
         self._current_waypoint_idx = 0
         self._target_position = self._patrol_waypoints[0].copy()
         self._motor_references = [0.0, 0.0, 0.0, 0.0]
@@ -215,6 +222,20 @@ class OODABackend(Backend):
                        (0.8m in front of rack face at patrol altitude).
         """
         self._investigate_positions = positions
+
+    def set_mpc_optimizer(self, mpc_optimizer, thermal_field):
+        """Set MPC optimizer and thermal field reference for cooling feedback.
+
+        Args:
+            mpc_optimizer: ThermalMPCOptimizer instance.
+            thermal_field: ThermalFieldNode instance (for applying cooling boosts).
+        """
+        self._mpc_optimizer = mpc_optimizer
+        self._thermal_field = thermal_field
+
+    def set_ambient_temp_f(self, ambient_temp_f):
+        """Cache current ambient temperature for MPC computation."""
+        self._ambient_temp_f = ambient_temp_f
 
     # =========================================================================
     # Pegasus Backend Interface
@@ -368,10 +389,13 @@ class OODABackend(Backend):
                         hottest_temp = temp
                 if hottest_id is not None and hottest_id in self._investigate_positions:
                     target = np.array(self._investigate_positions[hottest_id])
+                    self._investigate_rack_id = hottest_id
                     print(
                         f"[OODA] Phase: PATROL → INVESTIGATE | "
                         f"{hottest_id} at {hottest_temp:.1f}°C"
                     )
+                    # MPC: compute and apply cooling action
+                    self._apply_mpc_cooling(hottest_id, hottest_temp)
                     self._transition_to(OODAPhase.INVESTIGATE, target)
 
         elif self._phase == OODAPhase.INVESTIGATE:
@@ -396,6 +420,21 @@ class OODABackend(Backend):
             if dist < self._waypoint_reach_threshold:
                 print("[OODA] Phase: RETURN → PATROL | home reached")
                 self._transition_to(OODAPhase.PATROL)
+
+    def _apply_mpc_cooling(self, rack_id, current_temp):
+        """Compute MPC cooling action and apply boost to thermal field."""
+        if self._mpc_optimizer is None:
+            return
+        action = self._mpc_optimizer.compute_cooling_action(
+            rack_id, current_temp, self._ambient_temp_f
+        )
+        print(
+            f"[MPC] {rack_id} at {current_temp:.1f}°C → "
+            f"cooling boost {action['cooling_boost']:.1f}x | "
+            f"J={action['cost_value']:.1f} | {action['recommended_action']}"
+        )
+        if self._thermal_field is not None:
+            self._thermal_field.apply_cooling_boost(rack_id, action["cooling_boost"])
 
     def _transition_to(self, new_phase, target_override=None):
         """Execute a phase transition."""

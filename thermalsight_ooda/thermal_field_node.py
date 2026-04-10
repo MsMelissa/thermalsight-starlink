@@ -61,6 +61,25 @@ class ThermalFieldNode:
                 self._t_current[rid] = base
                 self._heat_load_kw[rid] = float(self._rng.uniform(15.0, 25.0))
 
+        # Active cooling boosts (set by MPC optimizer, cleared each step)
+        self._cooling_boosts: dict[str, float] = {}
+
+    def apply_cooling_boost(self, rack_id: str, boost: float):
+        """Apply a temporary cooling boost multiplier to a rack's theta.
+
+        Called by the MPC optimizer when a cooling action is recommended.
+        The boost persists until cleared by clear_cooling_boosts().
+
+        Args:
+            rack_id: Rack to boost cooling for.
+            boost: Multiplier on theta (e.g. 1.5 = 50% more cooling).
+        """
+        self._cooling_boosts[rack_id] = boost
+
+    def clear_cooling_boosts(self):
+        """Clear all active cooling boosts."""
+        self._cooling_boosts.clear()
+
     @property
     def rack_ids(self) -> list[str]:
         """Return ordered list of rack IDs."""
@@ -102,6 +121,10 @@ class ThermalFieldNode:
 
             # Ambient extreme heat: 1.3x theta = faster cooling reversion
             theta_eff = theta * 1.3 if ambient_extreme else theta
+
+            # MPC cooling boost: multiply theta for targeted racks
+            if rid in self._cooling_boosts:
+                theta_eff *= self._cooling_boosts[rid]
 
             # Ornstein-Uhlenbeck exact solution (unconditionally stable at any dt).
             # Euler-Maruyama diverges when theta*dt >= 2; the exact form avoids this.
