@@ -1,13 +1,40 @@
 """starlink_windows.py — Windows Isaac Sim launcher for visual validation.
 
-Identical OODA logic to starlink_standalone.py (Docker production runtime),
-but with Windows-native paths and no ROS 2 dependencies. GUI mode by default.
+This is the VISUAL VALIDATION counterpart to starlink_standalone.py (Docker
+headless production runtime). Same OODA logic, thermal model, MPC, and wind
+disturbance — but runs on Windows with GUI for viewport inspection.
+
+Why two launchers:
+    Docker (starlink_standalone.py):
+        - Production runtime. Headless. ROS 2 Jazzy bridge for telemetry.
+        - Cannot render GUI (Vulkan limitation in WSL2 Docker containers).
+        - Used for: development, unit tests, CI, headless validation.
+    Windows (this file):
+        - Visual validation only. GUI mode. No ROS 2 (Windows bundles Humble,
+          not Jazzy; bridge fails but OODA loop doesn't need it).
+        - Assets synced from WSL2 via robocopy (scripts/sync_to_windows.bat).
+        - Used for: viewport inspection, screenshot/video capture, demos.
+
+Differences from starlink_standalone.py:
+    - Paths: C:\\starlink_win\\ instead of /workspace/starlink/
+    - Scene: datacenter_v1_win.usda (Windows asset paths) instead of
+      datacenter_v1.usda (Docker paths)
+    - ROS 2: skipped entirely (Step 7 prints skip message)
+    - YAML files opened with encoding="utf-8" (Windows defaults to cp1252)
+    - Log directory: C:\\starlink_win\\logs\\
+    - No sys.path stripping (no system Jazzy to conflict)
 
 Usage (from PowerShell, with Windows Isaac Sim):
     cd C:\\isaacsim
     .\\python.bat C:\\starlink_win\\scripts\\starlink_windows.py
     .\\python.bat C:\\starlink_win\\scripts\\starlink_windows.py --num-steps 5000
     .\\python.bat C:\\starlink_win\\scripts\\starlink_windows.py --project-root D:\\starlink
+
+Sync workflow:
+    cd C:\\starlink_win
+    .\\scripts\\sync_to_windows.bat
+    cd C:\\isaacsim
+    .\\python.bat C:\\starlink_win\\scripts\\starlink_windows.py
 
 Environment:
     Windows Isaac Sim 5.1.0 | Pegasus v5.1.0 | Python 3.11 | RTX 4090

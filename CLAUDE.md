@@ -116,22 +116,52 @@
 - OmniGraph publishers: /clock, /drone0/odom, /tf (verified Day 2)
 - Pending publishers (Day 3+): /drone0/camera/image_raw, /drone0/lidar/points, /drone0/imu
 
-## Current State (after Day 4)
-- Data center scene: 12 instanced 42U racks (3 rows × 4), 2 PDUs, 2 cable trays, 3 AC stand-ins
-- Scene saved as scenes/datacenter_v1.usda, loaded by default in starlink_standalone.py
+## Current State (after Day 5)
+- Data center scene: 12 racks (3 rows × 4) with NVIDIA 42U rack USD assets, 2 PDUs (rotated upright), 2 cable trays, 3 AC stand-ins
+- Scene saved as scenes/datacenter_v1.usda (Docker) and scenes/datacenter_v1_win.usda (Windows)
+- Rack assets scaled 0.01 (cm→m conversion) with correct Row A/B/C rotations for hot/cold aisle layout
 - NVIDIA datacenter asset pack selectively copied (244MB) to assets/datacenter/ on WSL2 native FS
 - Assets gitignored; Docker volume mount in docker-compose.yml for container access
 - AC wind disturbance: 3 zones (6N, 3m radius, linear falloff + Gaussian turbulence)
 - Wind applied to drone rigid body via Pegasus vehicle.apply_force() — PID rejects disturbance
-- Rack thermal visualization: OmniPBR emissive color ramp (blue 20C → green 35C → yellow 50C → red 65C)
-- StubThermalField: sinusoidal temperature cycling for Day 4 visual validation (replaced Day 5)
+- ThermalFieldNode: 12-rack stochastic thermal model, rack_11 (hot rack) trends to 90C+ after ~45s
+- AmbientTempNode: sinusoidal exterior temperature, 1.3x cooling boost when >100F
+- ThermalMPCOptimizer: analytical cooling actions dispatched during INVESTIGATE phase
 - DataCenterMetrics: PUE computation (cooling overhead model) + GPU utilization ramp (40%→100% over 60s)
-- Patrol waypoints loaded from config/rack_layout.yaml (hot aisle 1 + hot aisle 2 circuit)
-- OODABackend now accepts wind_manager parameter for external disturbance injection
+- OODA loop fully wired: PATROL → INVESTIGATE → RETURN → PATROL (validated headless + visual)
+- Patrol waypoints at Y=±1.8 (0.6m clearance past rack edges at Y=±1.2)
+- Investigate approach: Row A from +X, Row B from -X, Row C from -X (all within patrol aisles)
+- OODABackend accepts wind_manager, log_dir parameters; saves flight logs to configurable path
 - Tuned PID gains: Kp=[10,10,22], Kd=[8.5,8.5,15], Ki=[1.5,1.5,5], Kr=[3.5,3.5,3.5], Kw=[0.5,0.5,0.5]
 - OmniGraph ROS 2 publishers: /clock, /drone0/odom, /tf (verified Day 2)
-- Unit tests: 27/27 pass (test_decide.py, test_orient.py, test_wind_disturbance.py)
-- Automated validation: scripts/validate_hover.py reads .npz flight log, asserts quantitative criteria
+- Unit tests: 49/49 pass
+- Dual-runtime validation: Docker headless (starlink_standalone.py) + Windows GUI (starlink_windows.py)
+- Known issue: drone flies through rack meshes (no collision — deferred to Day 6, see Day 5 Discoveries)
+- Known issue: Row A visual gap narrower than Row B-C gap (rack mesh origin asymmetry, needs Docker bbox probe)
+
+## Day 5 Discoveries
+
+### Dual-Runtime Pattern (Docker + Windows)
+- Docker containers via WSL2 CANNOT render Isaac Sim GUI (Vulkan limitation — architectural, not config)
+- Solution: Docker for headless development/testing; Windows Isaac Sim for visual validation
+- scripts/starlink_windows.py mirrors starlink_standalone.py with Windows-native paths, no ROS 2
+- scripts/sync_to_windows.bat syncs code/config/scenes/assets from WSL2 → C:\starlink_win via robocopy
+- Windows Isaac Sim bundles Humble (not Jazzy) — ROS 2 bridge fails but OODA loop runs without it
+- YAML files must use encoding="utf-8" on Windows (default cp1252 can't decode rack_layout.yaml)
+
+### Investigate Approach Directions
+- Row A (X=0, rotation 180°): investigate offset +1.0 → approach from Aisle 1 (+X side)
+- Row B (X=2.07, rotation 0°): investigate offset -1.0 → approach from Aisle 1 (-X side)
+- Row C (X=4.14, rotation 180°): investigate offset -1.0 → approach from Aisle 2 (-X side)
+- All investigate targets stay within patrol aisles — no collision box crossings required
+
+### FAILED: Rack Collision Attempts (deferred to Day 6)
+Three approaches were tried and all failed:
+1. **PhysicsCollisionAPI on rack Xform prims**: Rack USD assets have metersPerUnit=0.01. When CollisionAPI is applied to the Xform parent with 0.01 scale, PhysX generates collision mesh from the referenced geometry in its LOCAL cm-space, interpreting cm values as meters. Result: 100x oversized invisible collision volumes that trap the drone at spawn.
+2. **Invisible UsdGeom.Cube box proxies**: Created 12 Cube prims at rack_layout.yaml positions with CollisionAPI. Problem: rack USD mesh origin is at one edge (not center), so collision boxes centered on YAML positions don't align with visual rack meshes. PhysX pushes drone to Z=0 on contact. Patrol route crossing Row B requires flying through collision boxes — collision deflects drone downward.
+3. **Patrol altitude raise to 2.3m**: Rejected — thermal inspection drone must fly through aisles at rack height, not over racks.
+- **Root cause**: rack mesh bounding box offset relative to prim origin is unknown. The build script (build_datacenter_scene.py) probes this with UsdGeom.BBoxCache inside Docker, but we cannot run this probe on Windows. Day 6 must run the bbox probe in Docker, then either reposition collision boxes to match actual visual rack extents, or adjust YAML rack positions to account for the mesh origin offset.
+- **Root cause 2**: patrol route crosses Row B during aisle-to-aisle transit. Even with correctly positioned collision boxes, the drone must cross Row B at the rack row ends (Y > rack edge). Patrol waypoints were moved to Y=±1.8 for clearance.
 
 ## Day Progress
 - Day 0: Project scaffolding
@@ -139,7 +169,7 @@
 - Day 2: ROS 2 Jazzy bridge + OmniGraph sensor pipeline verified (drone spawns, odom flows)
 - Day 3: OODABackend — drone flies under PID control, patrols waypoints, phase skeleton wired
 - Day 4: Data center scene + AC wind disturbance + thermal rack visualization + PUE metrics
-- Day 5: Full stochastic thermal model + INVESTIGATE phase wiring (next)
+- Day 5: Full stochastic thermal model + MPC optimizer + OODA loop validated (dual-runtime)
 
 ## Key Reference Links
 - Isaac Sim 5.1 docs: https://docs.isaacsim.omniverse.nvidia.com/5.1.0/
