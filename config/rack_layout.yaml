@@ -36,47 +36,47 @@
 #   Y = -0.9, -0.3, 0.3, 0.9
 
 racks:
-  # --- Row A: faces +X (into hot aisle 1) --- rotation 0°
+  # --- Row A: faces +X (into hot aisle 1) --- rotation 180°
   - id: "rack_01"
     position: [0.0, -0.9, 0.0]
-    rotation_deg: 0
+    rotation_deg: 180
     row: "A"
     aisle: "hot_1"
   - id: "rack_02"
     position: [0.0, -0.3, 0.0]
-    rotation_deg: 0
+    rotation_deg: 180
     row: "A"
     aisle: "hot_1"
   - id: "rack_03"
     position: [0.0, 0.3, 0.0]
-    rotation_deg: 0
+    rotation_deg: 180
     row: "A"
     aisle: "hot_1"
   - id: "rack_04"
     position: [0.0, 0.9, 0.0]
-    rotation_deg: 0
+    rotation_deg: 180
     row: "A"
     aisle: "hot_1"
 
-  # --- Row B left: faces -X (into hot aisle 1) --- rotation 180°
+  # --- Row B: faces -X (into hot aisle 1) --- rotation 0°
   - id: "rack_05"
     position: [2.07, -0.9, 0.0]
-    rotation_deg: 180
+    rotation_deg: 0
     row: "B"
     aisle: "hot_1"
   - id: "rack_06"
     position: [2.07, -0.3, 0.0]
-    rotation_deg: 180
+    rotation_deg: 0
     row: "B"
     aisle: "hot_1"
   - id: "rack_07"
     position: [2.07, 0.3, 0.0]
-    rotation_deg: 180
+    rotation_deg: 0
     row: "B"
     aisle: "hot_1"
   - id: "rack_08"
     position: [2.07, 0.9, 0.0]
-    rotation_deg: 180
+    rotation_deg: 0
     row: "B"
     aisle: "hot_1"
 
@@ -124,13 +124,14 @@ ac_units:
     force_N: 6.0
     radius: 3.0
 
-# Patrol waypoints for drone0 (Aisle 1 = hot aisle 1, at 1.5m altitude)
+# Patrol waypoints for drone0 — rectangle around rack rows at 1.5m altitude
+# Cross-aisle segments at Y=±1.8 (0.6m past rack edges at Y=±1.2)
 patrol_waypoints:
   drone0:
-    - [1.035, -1.5, 1.5]   # hot aisle 1 start
-    - [1.035,  1.5, 1.5]   # hot aisle 1 end
-    - [3.105,  1.5, 1.5]   # hot aisle 2 end
-    - [3.105, -1.5, 1.5]   # hot aisle 2 start
+    - [1.035, -1.8, 1.5]   # hot aisle 1 start
+    - [1.035,  1.8, 1.5]   # hot aisle 1 end
+    - [3.105,  1.8, 1.5]   # hot aisle 2 end
+    - [3.105, -1.8, 1.5]   # hot aisle 2 start
 
 thermal:
   anomaly_threshold_c: 85

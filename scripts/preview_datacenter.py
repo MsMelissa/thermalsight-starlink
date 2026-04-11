@@ -90,7 +90,7 @@ config_path = os.path.join(
 )
 try:
     import yaml
-    with open(config_path) as f:
+    with open(config_path, encoding="utf-8") as f:
         layout = yaml.safe_load(f)
     wp = layout.get("patrol_waypoints", {}).get("drone0", [])
     if wp:

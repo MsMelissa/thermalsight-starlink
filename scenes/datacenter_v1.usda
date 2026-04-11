@@ -66,32 +66,40 @@ def Xform "World" (
                 prepend references = @/workspace/starlink/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
             )
             {
+                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (0, -0.9, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
             }
 
             def Xform "rack_02" (
                 prepend references = @/workspace/starlink/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
             )
             {
+                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (0, -0.3, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
             }
 
             def Xform "rack_03" (
                 prepend references = @/workspace/starlink/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
             )
             {
+                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (0, 0.3, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
             }
 
             def Xform "rack_04" (
                 prepend references = @/workspace/starlink/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
             )
             {
+                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (0, 0.9, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
             }
         }
 
@@ -101,36 +109,36 @@ def Xform "World" (
                 prepend references = @/workspace/starlink/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
             )
             {
-                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (2.07, -0.9, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
             }
 
             def Xform "rack_06" (
                 prepend references = @/workspace/starlink/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
             )
             {
-                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (2.07, -0.3, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
             }
 
             def Xform "rack_07" (
                 prepend references = @/workspace/starlink/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
             )
             {
-                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (2.07, 0.3, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
             }
 
             def Xform "rack_08" (
                 prepend references = @/workspace/starlink/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
             )
             {
-                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (2.07, 0.9, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
             }
         }
 
@@ -141,8 +149,9 @@ def Xform "World" (
             )
             {
                 float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (4.14, -0.9, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
             }
 
             def Xform "rack_10" (
@@ -150,8 +159,9 @@ def Xform "World" (
             )
             {
                 float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (4.14, -0.3, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
             }
 
             def Xform "rack_11" (
@@ -159,8 +169,9 @@ def Xform "World" (
             )
             {
                 float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (4.14, 0.3, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
             }
 
             def Xform "rack_12" (
@@ -168,29 +179,32 @@ def Xform "World" (
             )
             {
                 float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (4.14, 0.9, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
             }
         }
 
         def Xform "PDUs"
         {
             def Xform "PDU_01" (
-                instanceable = true
                 prepend references = @/workspace/starlink/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Power_Distribution/Controllers/PDU_A/rPDU_A_01.usd@
             )
             {
-                double3 xformOp:translate = (-0.8, 1.5, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
+                float xformOp:rotateX = -90
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (0, 1.5, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX", "xformOp:scale"]
             }
 
             def Xform "PDU_02" (
-                instanceable = true
                 prepend references = @/workspace/starlink/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Power_Distribution/Controllers/PDU_A/rPDU_A_01.usd@
             )
             {
-                double3 xformOp:translate = (5, -1.5, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
+                float xformOp:rotateX = -90
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (4.14, -1.5, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX", "xformOp:scale"]
             }
         }
 
@@ -201,8 +215,9 @@ def Xform "World" (
                 prepend references = @/workspace/starlink/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Facilities/Cable_Tray/Cable_Tray_61x299x5cm_A01_01.usd@
             )
             {
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (1.035, 0, 2.3)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
             }
 
             def Xform "Tray_01" (
@@ -210,8 +225,9 @@ def Xform "World" (
                 prepend references = @/workspace/starlink/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Facilities/Cable_Tray/Cable_Tray_61x299x5cm_A01_01.usd@
             )
             {
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
                 double3 xformOp:translate = (3.105, 0, 2.3)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
             }
         }
 

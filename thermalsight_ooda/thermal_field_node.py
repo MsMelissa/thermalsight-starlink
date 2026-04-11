@@ -22,7 +22,7 @@ class ThermalFieldNode:
     """
 
     def __init__(self, rack_config_path: str, seed: int = 42):
-        with open(rack_config_path) as f:
+        with open(rack_config_path, encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
 
         thermal_cfg = cfg.get("thermal", {})

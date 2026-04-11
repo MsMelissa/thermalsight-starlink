@@ -224,7 +224,7 @@ def main():
     # Step 7: Spawn drone at hover position above hot aisle 1
     # -------------------------------------------------------------------------
     # Phase 1: single drone, hot aisle 1 start, hover at 1.5m
-    initial_position = np.array([1.035, -1.5, 1.5])  # Hot aisle 1 start
+    initial_position = np.array([1.035, -1.8, 1.5])  # Hot aisle 1 start
     initial_orientation = np.array(
         [0.0, 0.0, 0.0, 1.0]
     )  # Identity quaternion [qx,qy,qz,qw]
@@ -383,13 +383,21 @@ def main():
         print(f"[Starlink] Patrol waypoints updated: {len(patrol_wps)} points")
 
     # Precompute investigate hover positions: 0.8m in front of rack face at 1.5m altitude
+    # Investigate positions — approach from nearest patrol aisle
+    # Row A (X=0): approach from +X (Aisle 1 at X=1.035)
+    # Row B (X=2.07): approach from -X (Aisle 1 at X=1.035)
+    # Row C (X=4.14): approach from -X (Aisle 2 at X=3.105)
     investigate_positions = {}
     for rack in layout_cfg["racks"]:
         rid = rack["id"]
         pos = rack["position"]
-        # rotation_deg 0 → face +X → hover at +0.8m X
-        # rotation_deg 180 → face -X → hover at -0.8m X
-        offset_x = 0.8 if rack["rotation_deg"] == 0 else -0.8
+        row = rack["row"]
+        if row == "A":
+            offset_x = 1.0
+        elif row == "B":
+            offset_x = -1.0
+        else:  # Row C
+            offset_x = -1.0
         investigate_positions[rid] = [pos[0] + offset_x, pos[1], 1.5]
     ooda_backend.set_investigate_positions(investigate_positions)
     ooda_backend.set_mpc_optimizer(mpc_optimizer, thermal_field)

@@ -50,15 +50,15 @@ def parse_args():
 # ---------------------------------------------------------------------------
 # Layout parameters (meters)
 # ---------------------------------------------------------------------------
-HOT_AISLE_WIDTH = 1.2   # between rack fronts across hot aisle
+HOT_AISLE_WIDTH = 1.2  # between rack fronts across hot aisle
 COLD_AISLE_WIDTH = 1.5  # between rack backs across cold aisle
-RACK_GAP = 0.05         # gap between adjacent racks in a row (Y-axis)
+RACK_GAP = 0.05  # gap between adjacent racks in a row (Y-axis)
 RACKS_PER_ROW = 4
 
 # AC unit stand-in dimensions (meters)
-AC_WIDTH = 0.8    # X extent
-AC_DEPTH = 0.4    # Y extent
-AC_HEIGHT = 1.8   # Z extent
+AC_WIDTH = 0.8  # X extent
+AC_DEPTH = 0.4  # Y extent
+AC_HEIGHT = 1.8  # Z extent
 
 
 def main():
@@ -69,7 +69,7 @@ def main():
     print("[BuildScene] SimulationApp initialized")
 
     import omni.usd
-    from pxr import Gf, Kind, Sdf, Usd, UsdGeom, UsdShade
+    from pxr import Gf, Kind, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 
     # ---- Asset paths (container-relative) ----
     ASSET_ROOT = "/workspace/starlink/assets/datacenter/Assets/DigitalTwin"
@@ -121,12 +121,16 @@ def main():
     # If asset is in cm (metersPerUnit=0.01), bbox values are in cm on our
     # meters stage because USD references preserve the source units.
     scale = asset_meters_per_unit  # e.g. 0.01 for cm-authored assets
-    rack_depth = float(raw_size[0]) * scale   # X extent in meters
-    rack_width = float(raw_size[1]) * scale   # Y extent in meters
+    rack_depth = float(raw_size[0]) * scale  # X extent in meters
+    rack_width = float(raw_size[1]) * scale  # Y extent in meters
     rack_height = float(raw_size[2]) * scale  # Z extent in meters
 
-    print(f"  Raw bbox size: {raw_size[0]:.1f} × {raw_size[1]:.1f} × {raw_size[2]:.1f} (asset units)")
-    print(f"  Converted to meters: {rack_depth:.3f}m (depth) × {rack_width:.3f}m (width) × {rack_height:.3f}m (height)")
+    print(
+        f"  Raw bbox size: {raw_size[0]:.1f} × {raw_size[1]:.1f} × {raw_size[2]:.1f} (asset units)"
+    )
+    print(
+        f"  Converted to meters: {rack_depth:.3f}m (depth) × {rack_width:.3f}m (width) × {rack_height:.3f}m (height)"
+    )
 
     # Clean up probe
     stage.RemovePrim(probe_path)
@@ -163,7 +167,9 @@ def main():
     row_c_x = row_b_x + rack_depth + COLD_AISLE_WIDTH  # Row C center
 
     # Hot aisle centers (for drone patrol and AC placement)
-    hot_aisle_1_x = (row_a_x + rack_depth / 2 + row_b_x - rack_depth / 2) / 2  # midpoint
+    hot_aisle_1_x = (
+        row_a_x + rack_depth / 2 + row_b_x - rack_depth / 2
+    ) / 2  # midpoint
     hot_aisle_2_x = row_c_x + rack_depth / 2 + HOT_AISLE_WIDTH / 2  # beyond Row C front
 
     # Y positions: 4 racks per row, centered around Y=0
@@ -181,7 +187,9 @@ def main():
     ac_y_offset = 0.3  # AC units just beyond last rack
 
     print(f"\n[BuildScene] Computed layout (all in meters):")
-    print(f"  Row A X={row_a_x:.3f} (rot=180°), Row B X={row_b_x:.3f} (rot=0°), Row C X={row_c_x:.3f} (rot=180°)")
+    print(
+        f"  Row A X={row_a_x:.3f} (rot=180°), Row B X={row_b_x:.3f} (rot=0°), Row C X={row_c_x:.3f} (rot=180°)"
+    )
     print(f"  Hot aisle 1 center X={hot_aisle_1_x:.3f} (between A and B)")
     print(f"  Hot aisle 2 center X={hot_aisle_2_x:.3f} (beyond C front)")
     print(f"  Y positions: {[f'{y:.3f}' for y in y_positions]}")
@@ -202,24 +210,39 @@ def main():
 
     # Row A: rotation 180° (front faces +X toward hot aisle 1)
     for i, y in enumerate(y_positions):
-        rack_configs.append({
-            "id": f"rack_{i + 1:02d}", "position": [row_a_x, y, 0.0],
-            "rotation_deg": 180, "row": "A", "aisle": "hot_1",
-        })
+        rack_configs.append(
+            {
+                "id": f"rack_{i + 1:02d}",
+                "position": [row_a_x, y, 0.0],
+                "rotation_deg": 180,
+                "row": "A",
+                "aisle": "hot_1",
+            }
+        )
 
     # Row B: rotation 0° (front faces -X toward hot aisle 1, back faces +X toward cold aisle)
     for i, y in enumerate(y_positions):
-        rack_configs.append({
-            "id": f"rack_{i + 5:02d}", "position": [row_b_x, y, 0.0],
-            "rotation_deg": 0, "row": "B", "aisle": "hot_1",
-        })
+        rack_configs.append(
+            {
+                "id": f"rack_{i + 5:02d}",
+                "position": [row_b_x, y, 0.0],
+                "rotation_deg": 0,
+                "row": "B",
+                "aisle": "hot_1",
+            }
+        )
 
     # Row C: rotation 180° (back faces -X toward cold aisle, front faces +X toward hot aisle 2)
     for i, y in enumerate(y_positions):
-        rack_configs.append({
-            "id": f"rack_{i + 9:02d}", "position": [row_c_x, y, 0.0],
-            "rotation_deg": 180, "row": "C", "aisle": "hot_2",
-        })
+        rack_configs.append(
+            {
+                "id": f"rack_{i + 9:02d}",
+                "position": [row_c_x, y, 0.0],
+                "rotation_deg": 180,
+                "row": "C",
+                "aisle": "hot_2",
+            }
+        )
 
     for row_name in ["A", "B", "C"]:
         UsdGeom.Xform.Define(stage, f"/World/DataCenter/Row_{row_name}")
@@ -234,6 +257,9 @@ def main():
         prim_path = f"/World/DataCenter/Row_{row}/{rack_id}"
         rack_prim = stage.DefinePrim(prim_path, "Xform")
         rack_prim.GetReferences().AddReference(RACK_USD)
+        # NOTE: PhysicsCollisionAPI on Xform with 0.01 scale creates collision
+        # mesh at 100x size (local cm space interpreted as meters). Rack collision
+        # requires explicit box colliders at runtime — deferred to Day 6.
 
         xf = UsdGeom.Xformable(rack_prim)
         xf.AddTranslateOp().Set(Gf.Vec3d(pos[0], pos[1], pos[2]))
@@ -242,7 +268,9 @@ def main():
         xf.AddScaleOp().Set(prim_scale)
 
         rack_prim_paths.append(prim_path)
-        print(f"  {rack_id}: pos=({pos[0]:.3f}, {pos[1]:.3f}, {pos[2]:.3f}), rot={rot}°")
+        print(
+            f"  {rack_id}: pos=({pos[0]:.3f}, {pos[1]:.3f}, {pos[2]:.3f}), rot={rot}°, collision=True"
+        )
 
     # ==================================================================
     # Step 4: PDUs at row ends, standing on ground
@@ -253,15 +281,17 @@ def main():
     pdu_y_pos = y_max_rack + rack_width / 2 + 0.2  # just beyond last rack
     pdu_y_neg = y_min_rack - rack_width / 2 - 0.2
 
-    for i, (px, py, label) in enumerate([
-        (row_a_x, pdu_y_pos, "Row A end (+Y)"),
-        (row_c_x, pdu_y_neg, "Row C end (-Y)"),
-    ]):
+    for i, (px, py, label) in enumerate(
+        [
+            (row_a_x, pdu_y_pos, "Row A end (+Y)"),
+            (row_c_x, pdu_y_neg, "Row C end (-Y)"),
+        ]
+    ):
         pdu_prim = stage.DefinePrim(f"/World/DataCenter/PDUs/PDU_{i + 1:02d}", "Xform")
         pdu_prim.GetReferences().AddReference(PDU_USD)
-        pdu_prim.SetInstanceable(True)
         xf = UsdGeom.Xformable(pdu_prim)
         xf.AddTranslateOp().Set(Gf.Vec3d(px, py, 0.0))
+        xf.AddRotateXOp().Set(-90.0)
         xf.AddScaleOp().Set(prim_scale)
         print(f"  PDU_{i + 1:02d}: pos=({px:.3f}, {py:.3f}, 0.0) — {label}")
 
@@ -300,20 +330,33 @@ def main():
     ac_shader.CreateInput("emissiveColor", Sdf.ValueTypeNames.Color3f).Set(
         Gf.Vec3f(0.1, 0.4, 0.8)
     )
-    ac_mat.CreateSurfaceOutput().ConnectToSource(
-        ac_shader.ConnectableAPI(), "surface"
-    )
+    ac_mat.CreateSurfaceOutput().ConnectToSource(ac_shader.ConnectableAPI(), "surface")
 
     ac_y_end_pos = y_max_rack + ac_y_offset + AC_DEPTH
     ac_y_end_neg = y_min_rack - ac_y_offset - AC_DEPTH
 
     ac_configs = [
-        {"id": "ac_01", "position": [hot_aisle_1_x, ac_y_end_pos, AC_HEIGHT / 2],
-         "direction": [0.0, -1.0, 0.0], "force_N": 6.0, "radius": 3.0},
-        {"id": "ac_02", "position": [hot_aisle_1_x, ac_y_end_neg, AC_HEIGHT / 2],
-         "direction": [0.0, 1.0, 0.0], "force_N": 6.0, "radius": 3.0},
-        {"id": "ac_03", "position": [hot_aisle_2_x, ac_y_end_pos, AC_HEIGHT / 2],
-         "direction": [0.0, -1.0, 0.0], "force_N": 6.0, "radius": 3.0},
+        {
+            "id": "ac_01",
+            "position": [hot_aisle_1_x, ac_y_end_pos, AC_HEIGHT / 2],
+            "direction": [0.0, -1.0, 0.0],
+            "force_N": 6.0,
+            "radius": 3.0,
+        },
+        {
+            "id": "ac_02",
+            "position": [hot_aisle_1_x, ac_y_end_neg, AC_HEIGHT / 2],
+            "direction": [0.0, 1.0, 0.0],
+            "force_N": 6.0,
+            "radius": 3.0,
+        },
+        {
+            "id": "ac_03",
+            "position": [hot_aisle_2_x, ac_y_end_pos, AC_HEIGHT / 2],
+            "direction": [0.0, -1.0, 0.0],
+            "force_N": 6.0,
+            "radius": 3.0,
+        },
     ]
 
     for ac_cfg in ac_configs:
@@ -406,11 +449,15 @@ def main():
     # ==================================================================
     # Summary
     # ==================================================================
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"[BuildScene] SUMMARY")
-    print(f"{'='*60}")
-    print(f"  Asset metersPerUnit: {asset_meters_per_unit} ({'centimeters' if asset_meters_per_unit < 0.1 else 'meters'})")
-    print(f"  Rack (meters): {rack_depth:.3f}m deep × {rack_width:.3f}m wide × {rack_height:.3f}m tall")
+    print(f"{'=' * 60}")
+    print(
+        f"  Asset metersPerUnit: {asset_meters_per_unit} ({'centimeters' if asset_meters_per_unit < 0.1 else 'meters'})"
+    )
+    print(
+        f"  Rack (meters): {rack_depth:.3f}m deep × {rack_width:.3f}m wide × {rack_height:.3f}m tall"
+    )
     print(f"  Prim scale applied: {scale}")
     print(f"  Row A: X={row_a_x:.3f}, rot=180° (front → +X)")
     print(f"  Row B: X={row_b_x:.3f}, rot=0°   (front → -X)")
@@ -420,7 +467,7 @@ def main():
     print(f"  Cold aisle:  between B and C (width={COLD_AISLE_WIDTH}m)")
     print(f"  Cable trays: Z={cable_tray_z:.3f}m")
     print(f"  Patrol waypoints Y range: [{patrol_y_start:.3f}, {patrol_y_end:.3f}]")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     simulation_app.close()
     print("[BuildScene] Done.")

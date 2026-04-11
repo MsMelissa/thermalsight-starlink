@@ -69,7 +69,7 @@ class WindDisturbanceManager:
             config_path = "/workspace/starlink/config/rack_layout.yaml"
 
         if os.path.isfile(config_path):
-            with open(config_path) as f:
+            with open(config_path, encoding="utf-8") as f:
                 layout = yaml.safe_load(f)
 
             for ac_cfg in layout.get("ac_units", []):

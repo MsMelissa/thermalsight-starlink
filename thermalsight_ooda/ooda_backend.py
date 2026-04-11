@@ -57,11 +57,12 @@ class OODABackend(Backend):
         - start() / stop() / reset() → simulation lifecycle callbacks
     """
 
-    def __init__(self, vehicle_id: int = 0, wind_manager=None):
+    def __init__(self, vehicle_id: int = 0, wind_manager=None, log_dir=None):
         super().__init__(config=None)
 
         self._vehicle_id = vehicle_id
         self._wind_manager = wind_manager
+        self._log_dir = log_dir or "/workspace/starlink/logs"
 
         # Thermal field data (cached at 1Hz by simulation loop)
         self._thermal_data = None
@@ -184,8 +185,10 @@ class OODABackend(Backend):
         if not self._log_time:
             return
         try:
+            import os
+            os.makedirs(self._log_dir, exist_ok=True)
             np.savez(
-                "/workspace/starlink/logs/ooda_flight_log.npz",
+                os.path.join(self._log_dir, "ooda_flight_log.npz"),
                 time=np.array(self._log_time),
                 position=np.vstack(self._log_position),
                 target=np.vstack(self._log_target),

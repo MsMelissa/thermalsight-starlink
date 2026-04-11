@@ -1,0 +1,367 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    endTimeCode = 1000
+    metersPerUnit = 1
+    startTimeCode = 0
+    timeCodesPerSecond = 60
+    upAxis = "Z"
+)
+
+def "Render" (
+    hide_in_stage_window = true
+    no_delete = true
+)
+{
+    def "OmniverseKit"
+    {
+        def "HydraTextures" (
+            hide_in_stage_window = true
+            no_delete = true
+        )
+        {
+            def RenderProduct "omni_kit_widget_viewport_ViewportTexture_0" (
+                prepend apiSchemas = ["OmniRtxSettingsCommonAdvancedAPI_1", "OmniRtxSettingsRtAdvancedAPI_1", "OmniRtxSettingsPtAdvancedAPI_1", "OmniRtxPostColorGradingAPI_1", "OmniRtxPostChromaticAberrationAPI_1", "OmniRtxPostBloomPhysicalAPI_1", "OmniRtxPostMatteObjectAPI_1", "OmniRtxPostCompositingAPI_1", "OmniRtxPostDofAPI_1", "OmniRtxPostMotionBlurAPI_1", "OmniRtxPostTvNoiseAPI_1", "OmniRtxPostTonemapIrayReinhardAPI_1", "OmniRtxPostDebugSettingsAPI_1", "OmniRtxDebugSettingsAPI_1"]
+                hide_in_stage_window = true
+                no_delete = true
+            )
+            {
+                rel camera = </OmniverseKit_Persp>
+                rel orderedVars = </Render/Vars/LdrColor>
+                custom bool overrideClipRange = 0
+                uniform int2 resolution = (1920, 1080)
+            }
+        }
+    }
+
+    def RenderSettings "OmniverseGlobalRenderSettings" (
+        prepend apiSchemas = ["OmniRtxSettingsGlobalRtAdvancedAPI_1", "OmniRtxSettingsGlobalPtAdvancedAPI_1"]
+        no_delete = true
+    )
+    {
+        rel products = </Render/OmniverseKit/HydraTextures/omni_kit_widget_viewport_ViewportTexture_0>
+    }
+
+    def "Vars"
+    {
+        def RenderVar "LdrColor" (
+            hide_in_stage_window = true
+            no_delete = true
+        )
+        {
+            uniform string sourceName = "LdrColor"
+        }
+    }
+}
+
+def Xform "World" (
+    kind = "assembly"
+)
+{
+    def Xform "DataCenter"
+    {
+        def Xform "Row_A"
+        {
+            def Xform "rack_01" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
+            )
+            {
+                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (0, -0.9, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
+            }
+
+            def Xform "rack_02" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
+            )
+            {
+                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (0, -0.3, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
+            }
+
+            def Xform "rack_03" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
+            )
+            {
+                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (0, 0.3, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
+            }
+
+            def Xform "rack_04" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
+            )
+            {
+                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (0, 0.9, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
+            }
+        }
+
+        def Xform "Row_B"
+        {
+            def Xform "rack_05" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
+            )
+            {
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (2.07, -0.9, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Xform "rack_06" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
+            )
+            {
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (2.07, -0.3, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Xform "rack_07" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
+            )
+            {
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (2.07, 0.3, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Xform "rack_08" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
+            )
+            {
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (2.07, 0.9, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "Row_C"
+        {
+            def Xform "rack_09" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
+            )
+            {
+                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (4.14, -0.9, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
+            }
+
+            def Xform "rack_10" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
+            )
+            {
+                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (4.14, -0.3, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
+            }
+
+            def Xform "rack_11" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
+            )
+            {
+                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (4.14, 0.3, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
+            }
+
+            def Xform "rack_12" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Racks/Rack_42U_A/Rack_42U_A_01.usd@
+            )
+            {
+                float xformOp:rotateZ = 180
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (4.14, 0.9, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:scale"]
+            }
+        }
+
+        def Xform "PDUs"
+        {
+            def Xform "PDU_01" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Power_Distribution/Controllers/PDU_A/rPDU_A_01.usd@
+            )
+            {
+                float xformOp:rotateX = -90
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (0, 1.5, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX", "xformOp:scale"]
+            }
+
+            def Xform "PDU_02" (
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Power_Distribution/Controllers/PDU_A/rPDU_A_01.usd@
+            )
+            {
+                float xformOp:rotateX = -90
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (4.14, -1.5, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX", "xformOp:scale"]
+            }
+        }
+
+        def Xform "CableTrays"
+        {
+            def Xform "Tray_00" (
+                instanceable = true
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Facilities/Cable_Tray/Cable_Tray_61x299x5cm_A01_01.usd@
+            )
+            {
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (1.035, 0, 2.3)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Xform "Tray_01" (
+                instanceable = true
+                prepend references = @C:/starlink_win/assets/datacenter/Assets/DigitalTwin/Assets/Datacenter/Facilities/Cable_Tray/Cable_Tray_61x299x5cm_A01_01.usd@
+            )
+            {
+                float3 xformOp:scale = (0.01, 0.01, 0.01)
+                double3 xformOp:translate = (3.105, 0, 2.3)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "AC_Units"
+        {
+            def Cube "ac_01" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Looks/AC_Metal>
+                double size = 1
+                float3 xformOp:scale = (1, 0.5, 1.5)
+                double3 xformOp:translate = (1.035, 2, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "ac_02" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Looks/AC_Metal>
+                double size = 1
+                float3 xformOp:scale = (1, 0.5, 1.5)
+                double3 xformOp:translate = (1.035, -2, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "ac_03" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </World/Looks/AC_Metal>
+                double size = 1
+                float3 xformOp:scale = (1, 0.5, 1.5)
+                double3 xformOp:translate = (3.105, 2, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+    }
+
+    def Mesh "GroundPlane" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        rel material:binding = </World/Looks/GroundConcrete>
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        point3f[] points = [(-20, -20, 0), (20, -20, 0), (20, 20, 0), (-20, 20, 0)]
+    }
+
+    def "Looks"
+    {
+        def Material "GroundConcrete"
+        {
+            token outputs:surface.connect = </World/Looks/GroundConcrete/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.18, 0.18, 0.18)
+                float inputs:roughness = 0.9
+                token outputs:surface
+            }
+        }
+
+        def Material "AC_Metal"
+        {
+            token outputs:surface.connect = </World/Looks/AC_Metal/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.25, 0.28, 0.3)
+                color3f inputs:emissiveColor = (0.1, 0.4, 0.8)
+                float inputs:metallic = 0.8
+                float inputs:roughness = 0.6
+                token outputs:surface
+            }
+        }
+    }
+
+    def "Lights"
+    {
+        def DistantLight "Overhead"
+        {
+            float inputs:angle = 2
+            color3f inputs:color = (0.95, 0.95, 1)
+            float inputs:intensity = 3000
+            float xformOp:rotateX = -75
+            uniform token[] xformOpOrder = ["xformOp:rotateX"]
+        }
+
+        def DistantLight "Fill"
+        {
+            float inputs:angle = 5
+            color3f inputs:color = (0.9, 0.92, 1)
+            float inputs:intensity = 1000
+            float xformOp:rotateX = -45
+            float xformOp:rotateZ = 30
+            uniform token[] xformOpOrder = ["xformOp:rotateX", "xformOp:rotateZ"]
+        }
+
+        def RectLight "AisleStrip_00"
+        {
+            color3f inputs:color = (1, 0.98, 0.95)
+            float inputs:height = 3
+            float inputs:intensity = 500
+            float inputs:width = 0.3
+            float xformOp:rotateX = 90
+            double3 xformOp:translate = (1.035, 0, 2.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+        }
+
+        def RectLight "AisleStrip_01"
+        {
+            color3f inputs:color = (1, 0.98, 0.95)
+            float inputs:height = 3
+            float inputs:intensity = 500
+            float inputs:width = 0.3
+            float xformOp:rotateX = 90
+            double3 xformOp:translate = (3.105, 0, 2.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+        }
+    }
+
+    def PhysicsScene "PhysicsScene" (
+        prepend apiSchemas = ["PhysxSceneAPI"]
+    )
+    {
+        vector3f physics:gravityDirection = (0, 0, -1)
+        float physics:gravityMagnitude = 9.81
+    }
+}
+
