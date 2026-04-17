@@ -24,7 +24,8 @@ import sys
 # Path to the datacenter scene (portable version with relative paths)
 SCENE_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "scenes", "datacenter_v1_portable.usda"
+    "scenes",
+    "datacenter_v1_portable.usda",
 )
 
 # Drone spawn position (hot aisle 1 start, 1.5m altitude)
@@ -40,6 +41,7 @@ try:
 except ImportError:
     _standalone = True
     from isaacsim import SimulationApp
+
     app = SimulationApp({"headless": False, "width": 1920, "height": 1080})
     import omni.usd
 
@@ -56,14 +58,19 @@ stage = omni.usd.get_context().get_stage()
 
 try:
     import isaacsim.storage.native as nucleus
+
     nvidia_assets_path = nucleus.get_assets_root_path()
     if nvidia_assets_path:
-        warehouse_usd = nvidia_assets_path + "/Isaac/Environments/Simple_Warehouse/warehouse.usd"
+        warehouse_usd = (
+            nvidia_assets_path + "/Isaac/Environments/Simple_Warehouse/warehouse.usd"
+        )
         layout_prim = stage.DefinePrim("/World/layout")
         layout_prim.GetReferences().AddReference(warehouse_usd)
         print(f"[Preview] Warehouse loaded from: {warehouse_usd}")
     else:
-        print("[Preview] WARNING: Nucleus assets not available — no warehouse environment")
+        print(
+            "[Preview] WARNING: Nucleus assets not available — no warehouse environment"
+        )
 except Exception as e:
     print(f"[Preview] WARNING: Could not load warehouse: {e}")
     print("[Preview] Scene will render without environment shell")
@@ -86,10 +93,12 @@ else:
 # ===========================================================================
 config_path = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "config", "rack_layout.yaml"
+    "config",
+    "rack_layout.yaml",
 )
 try:
     import yaml
+
     with open(config_path, encoding="utf-8") as f:
         layout = yaml.safe_load(f)
     wp = layout.get("patrol_waypoints", {}).get("drone0", [])

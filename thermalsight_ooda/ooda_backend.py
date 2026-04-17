@@ -21,6 +21,7 @@ Control law ported from Pegasus NonlinearController (BSD-3):
     Rotor mixing: vehicle.force_and_torques_to_velocities(u_1, tau)
 """
 
+from collections import deque
 from enum import Enum
 import time
 
@@ -131,6 +132,20 @@ class OODABackend(Backend):
 
         # INVESTIGATE phase config
         self._investigate_timeout = 15.0  # seconds (safety timeout)
+        self._investigate_arrival_time = None  # set when drone reaches target
+
+        # Waypoint queue for multi-segment routes (from WaypointRouter)
+        self._waypoint_queue: deque = deque()
+
+        # Aisle-aware router (set externally after config is loaded)
+        self._router = None
+
+        # Rack investigate aisle mapping (rack_id → aisle number)
+        self._investigate_aisles: dict = {}
+
+        # Emergency fallback flag — allows one fallback per INVESTIGATE cycle.
+        # Reset on successful PATROL re-entry.
+        self._return_fallback_used = False
 
         # --- Performance logging ---
         self._log_time = []
@@ -168,6 +183,9 @@ class OODABackend(Backend):
         self._last_transition_time = -self._phase_transition_cooldown
         self._thermal_data = None
         self._investigate_rack_id = None
+        self._investigate_arrival_time = None
+        self._return_fallback_used = False
+        self._waypoint_queue.clear()
         self._current_waypoint_idx = 0
         self._target_position = self._patrol_waypoints[0].copy()
         self._motor_references = [0.0, 0.0, 0.0, 0.0]
@@ -186,6 +204,7 @@ class OODABackend(Backend):
             return
         try:
             import os
+
             os.makedirs(self._log_dir, exist_ok=True)
             np.savez(
                 os.path.join(self._log_dir, "ooda_flight_log.npz"),
@@ -225,6 +244,18 @@ class OODABackend(Backend):
                        (0.8m in front of rack face at patrol altitude).
         """
         self._investigate_positions = positions
+
+    def set_investigate_aisles(self, aisles):
+        """Set rack_id → investigate aisle number mapping.
+
+        Args:
+            aisles: dict mapping rack_id → int (1 or 2).
+        """
+        self._investigate_aisles = aisles
+
+    def set_router(self, router):
+        """Set the aisle-aware WaypointRouter for cross-aisle path planning."""
+        self._router = router
 
     def set_mpc_optimizer(self, mpc_optimizer, thermal_field):
         """Set MPC optimizer and thermal field reference for cooling feedback.
@@ -355,32 +386,53 @@ class OODABackend(Backend):
             "target_position": self._target_position,
         }
 
+    def _advance_waypoint_queue(self):
+        """If current target reached and queue non-empty, advance to next.
+
+        Returns True if a waypoint was popped (target changed).
+        """
+        dist = np.linalg.norm(self._position - self._target_position)
+        if dist < self._waypoint_reach_threshold and self._waypoint_queue:
+            self._target_position = self._waypoint_queue.popleft()
+            self._integral_error = np.zeros(3)  # Reset PID integrator
+            return True
+        return False
+
     def _update_phase(self, thermal_data=None):
         """Evaluate and execute phase transitions with thermal anomaly triggers.
 
         PATROL: cycle waypoints. Thermal anomaly (>85°C) triggers INVESTIGATE.
-        INVESTIGATE: fly to rack, dwell 3s, then RETURN. Safety timeout 15s.
-        RETURN: fly home (waypoint 0). Resume PATROL on arrival.
+        INVESTIGATE: fly routed path to rack, dwell 3s, then RETURN.
+        RETURN: fly routed path to nearest patrol waypoint, then PATROL.
+
+        All cross-aisle motion is routed through row-end transit nodes by the
+        WaypointRouter to avoid diagonal paths through rack collision volumes.
         """
+        # Drain waypoint queue before phase-specific logic
+        self._advance_waypoint_queue()
+
         phase_elapsed = self._sim_time - self._phase_start_time
         cooldown_ok = (
             self._sim_time - self._last_transition_time
         ) >= self._phase_transition_cooldown
 
         if self._phase == OODAPhase.PATROL:
-            # Check waypoint reached (not a phase transition — no cooldown)
-            dist = np.linalg.norm(self._position - self._target_position)
-            if dist < self._waypoint_reach_threshold:
-                self._current_waypoint_idx = (self._current_waypoint_idx + 1) % len(
-                    self._patrol_waypoints
-                )
-                self._target_position = self._patrol_waypoints[
-                    self._current_waypoint_idx
-                ].copy()
-                print(
-                    f"[OODABackend] PATROL: waypoint {self._current_waypoint_idx} "
-                    f"→ {self._target_position}"
-                )
+            # Waypoint reached — advance patrol pattern (only if queue empty)
+            if not self._waypoint_queue:
+                dist = np.linalg.norm(self._position - self._target_position)
+                if dist < self._waypoint_reach_threshold:
+                    self._current_waypoint_idx = (self._current_waypoint_idx + 1) % len(
+                        self._patrol_waypoints
+                    )
+                    self._target_position = self._patrol_waypoints[
+                        self._current_waypoint_idx
+                    ].copy()
+                    self._integral_error = np.zeros(3)
+                    print(
+                        f"[OODABackend] PATROL: waypoint "
+                        f"{self._current_waypoint_idx} "
+                        f"→ {self._target_position}"
+                    )
 
             # Thermal anomaly triggers INVESTIGATE (requires cooldown)
             if cooldown_ok and thermal_data is not None:
@@ -391,26 +443,63 @@ class OODABackend(Backend):
                         hottest_id = rack_id
                         hottest_temp = temp
                 if hottest_id is not None and hottest_id in self._investigate_positions:
-                    target = np.array(self._investigate_positions[hottest_id])
-                    self._investigate_rack_id = hottest_id
-                    print(
-                        f"[OODA] Phase: PATROL → INVESTIGATE | "
-                        f"{hottest_id} at {hottest_temp:.1f}°C"
+                    # Don't trigger while in the transit zone (mid cross-aisle).
+                    # The drone will enter a defined aisle within seconds and
+                    # trigger then. This avoids routing from an unsafe Y.
+                    in_transit = (
+                        self._router is not None
+                        and self._router.current_aisle(self._position) is None
                     )
-                    # MPC: compute and apply cooling action
-                    self._apply_mpc_cooling(hottest_id, hottest_temp)
-                    self._transition_to(OODAPhase.INVESTIGATE, target)
+                    if not in_transit:
+                        target = np.array(self._investigate_positions[hottest_id])
+                        to_aisle = self._investigate_aisles.get(hottest_id)
+
+                        # Route via WaypointRouter (safe cross-aisle path)
+                        if self._router is not None:
+                            route = self._router.route(
+                                self._position, target, to_aisle=to_aisle
+                            )
+                        else:
+                            route = [target]
+
+                        self._investigate_rack_id = hottest_id
+                        print(
+                            f"[OODA] Phase: PATROL → INVESTIGATE | "
+                            f"{hottest_id} at {hottest_temp:.1f}°C "
+                            f"({len(route)} waypoints)"
+                        )
+                        self._apply_mpc_cooling(hottest_id, hottest_temp)
+                        self._transition_to(OODAPhase.INVESTIGATE, route=route)
 
         elif self._phase == OODAPhase.INVESTIGATE:
+            # Don't evaluate dwell until queue is drained (still in transit)
+            if self._waypoint_queue:
+                # Safety timeout applies even during transit
+                if phase_elapsed > self._investigate_timeout:
+                    print(
+                        f"[OODA] Phase: INVESTIGATE → RETURN | timeout "
+                        f"({phase_elapsed:.1f}s)"
+                    )
+                    self._transition_to(OODAPhase.RETURN)
+                return
+
             dist = np.linalg.norm(self._position - self._target_position)
-            # Dwell complete: arrived within threshold and held for 3s
-            if dist < self._waypoint_reach_threshold and phase_elapsed > 3.0:
+            at_target = dist < self._waypoint_reach_threshold
+
+            # Track arrival time for dwell (excludes transit time)
+            if at_target and self._investigate_arrival_time is None:
+                self._investigate_arrival_time = self._sim_time
+
+            dwell_elapsed = 0.0
+            if self._investigate_arrival_time is not None:
+                dwell_elapsed = self._sim_time - self._investigate_arrival_time
+
+            if at_target and dwell_elapsed > 3.0:
                 print(
                     f"[OODA] Phase: INVESTIGATE → RETURN | dwell complete "
-                    f"({phase_elapsed:.1f}s)"
+                    f"({dwell_elapsed:.1f}s)"
                 )
                 self._transition_to(OODAPhase.RETURN)
-            # Safety timeout: 15s
             elif phase_elapsed > self._investigate_timeout:
                 print(
                     f"[OODA] Phase: INVESTIGATE → RETURN | timeout "
@@ -419,9 +508,12 @@ class OODABackend(Backend):
                 self._transition_to(OODAPhase.RETURN)
 
         elif self._phase == OODAPhase.RETURN:
-            dist = np.linalg.norm(self._position - self._patrol_waypoints[0])
+            # Wait for queue to drain before checking arrival
+            if self._waypoint_queue:
+                return
+            dist = np.linalg.norm(self._position - self._target_position)
             if dist < self._waypoint_reach_threshold:
-                print("[OODA] Phase: RETURN → PATROL | home reached")
+                print("[OODA] Phase: RETURN → PATROL | waypoint reached")
                 self._transition_to(OODAPhase.PATROL)
 
     def _apply_mpc_cooling(self, rack_id, current_temp):
@@ -439,21 +531,154 @@ class OODABackend(Backend):
         if self._thermal_field is not None:
             self._thermal_field.apply_cooling_boost(rack_id, action["cooling_boost"])
 
-    def _transition_to(self, new_phase, target_override=None):
-        """Execute a phase transition."""
+    def _transition_to(self, new_phase, route=None):
+        """Execute a phase transition.
+
+        Args:
+            new_phase: Target OODAPhase.
+            route: List of waypoints from WaypointRouter. First becomes
+                   _target_position, rest enqueued. If None, phase-specific
+                   default logic applies.
+        """
         self._phase = new_phase
         self._phase_start_time = self._sim_time
         self._last_transition_time = self._sim_time
-        self._integral_error = np.zeros(3)  # Reset integrator on phase change
+        self._integral_error = np.zeros(3)
+        self._waypoint_queue.clear()
+        self._investigate_arrival_time = None
+
+        # If a pre-computed route is provided, load it
+        if route is not None and len(route) > 0:
+            self._target_position = route[0].copy()
+            for wp in route[1:]:
+                self._waypoint_queue.append(wp.copy())
+            return
 
         if new_phase == OODAPhase.PATROL:
-            self._current_waypoint_idx = 0
-            self._target_position = self._patrol_waypoints[0].copy()
-        elif new_phase == OODAPhase.INVESTIGATE:
-            if target_override is not None:
-                self._target_position = target_override.copy()
+            # Successful PATROL re-entry — reset fallback flag
+            self._return_fallback_used = False
+            # Resume patrol at nearest same-aisle waypoint
+            if self._router is not None:
+                idx, wp = self._router.nearest_same_aisle_waypoint(
+                    self._position, self._patrol_waypoints
+                )
+            else:
+                idx, wp = 0, self._patrol_waypoints[0].copy()
+                min_dist = float("inf")
+                for i, w in enumerate(self._patrol_waypoints):
+                    d = float(np.linalg.norm(self._position - w))
+                    if d < min_dist:
+                        min_dist = d
+                        idx, wp = i, w.copy()
+            self._current_waypoint_idx = idx
+            self._target_position = wp
+
         elif new_phase == OODAPhase.RETURN:
-            self._target_position = self._patrol_waypoints[0].copy()
+            # Route back to nearest same-aisle patrol waypoint
+            if self._router is not None:
+                try:
+                    idx, wp = self._router.nearest_same_aisle_waypoint(
+                        self._position, self._patrol_waypoints
+                    )
+                    ret_route = self._router.route(self._position, wp)
+                    self._current_waypoint_idx = idx
+                    self._target_position = ret_route[0].copy()
+                    for rwp in ret_route[1:]:
+                        self._waypoint_queue.append(rwp.copy())
+                except AssertionError:
+                    # Emergency fallback: drone is in transit zone at unsafe Y.
+                    # One fallback allowed per INVESTIGATE cycle.
+                    self._emergency_return_fallback()
+            else:
+                idx, wp = 0, self._patrol_waypoints[0].copy()
+                min_dist = float("inf")
+                for i, w in enumerate(self._patrol_waypoints):
+                    d = float(np.linalg.norm(self._position - w))
+                    if d < min_dist:
+                        min_dist = d
+                        idx, wp = i, w.copy()
+                self._current_waypoint_idx = idx
+                self._target_position = wp
+
+    def _emergency_return_fallback(self):
+        """Emergency RETURN when router fails (transit zone at unsafe Y).
+
+        Picks the Euclidean-nearest patrol node whose straight-line path does
+        not intersect any rack AABB. Allowed once per INVESTIGATE cycle.
+        Logs activation to docs/day6-route-log.json.
+        """
+        import json
+        import os
+
+        if self._return_fallback_used:
+            raise RuntimeError(
+                f"Emergency return fallback already used this cycle. "
+                f"Drone at ({self._position[0]:.2f}, {self._position[1]:.2f}, "
+                f"{self._position[2]:.2f})"
+            )
+
+        # Sort patrol waypoints by distance
+        scored = []
+        for i, wp in enumerate(self._patrol_waypoints):
+            d = float(np.linalg.norm(self._position - wp))
+            scored.append((d, i, wp))
+        scored.sort()
+
+        chosen_idx = None
+        chosen_wp = None
+        reason = None
+        for dist, i, wp in scored:
+            if self._router.segment_clear_of_racks(self._position, wp):
+                chosen_idx = i
+                chosen_wp = wp.copy()
+                reason = f"nearest safe (dist={dist:.2f}m, wp_idx={i})"
+                break
+            else:
+                reason = f"wp_idx={i} rejected — segment intersects rack"
+
+        if chosen_wp is None:
+            # All 4 patrol nodes intersect racks — unrecoverable
+            state_dump = {
+                "position": self._position.tolist(),
+                "velocity": self._velocity.tolist(),
+                "phase": self._phase.value,
+                "sim_time": self._sim_time,
+                "target": self._target_position.tolist(),
+            }
+            raise RuntimeError(
+                f"Emergency return: all 4 patrol nodes have rack intersections. "
+                f"State: {json.dumps(state_dump)}"
+            )
+
+        self._current_waypoint_idx = chosen_idx
+        self._target_position = chosen_wp
+        self._return_fallback_used = True
+
+        print(
+            f"[OODA] EMERGENCY RETURN fallback | "
+            f"pos=({self._position[0]:.2f}, {self._position[1]:.2f}, "
+            f"{self._position[2]:.2f}) → wp{chosen_idx} | {reason}"
+        )
+
+        # Log to docs/day6-route-log.json
+        log_entry = {
+            "timestamp_s": round(self._sim_time, 2),
+            "drone_position": [round(float(x), 4) for x in self._position],
+            "chosen_waypoint_idx": chosen_idx,
+            "chosen_waypoint": [round(float(x), 4) for x in chosen_wp],
+            "reason": reason,
+        }
+        log_path = os.path.join(self._log_dir, "..", "docs", "day6-route-log.json")
+        log_path = os.path.normpath(log_path)
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+        try:
+            with open(log_path, encoding="utf-8") as f:
+                log_data = json.load(f)
+        except (FileNotFoundError, json.JSONDecodeError):
+            log_data = []
+        log_data.append(log_entry)
+        with open(log_path, "w", encoding="utf-8") as f:
+            json.dump(log_data, f, indent=2)
 
     def _decide(self, oriented_state, dt):
         """Run PID position controller + SO(3) attitude inner loop.

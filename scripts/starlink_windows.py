@@ -105,8 +105,10 @@ def main():
     # Step 2: Import everything (after SimulationApp)
     # -------------------------------------------------------------------------
     import numpy as np
+    import yaml
     import omni.usd
     from isaacsim.core.api import World
+    from pxr import Gf, PhysxSchema, UsdGeom, UsdPhysics
 
     # Pegasus path
     if pegasus_ext not in sys.path:
@@ -207,7 +209,7 @@ def main():
     )
     iris_config.backends = [ooda_backend]
 
-    initial_position = np.array([1.035, -1.8, 1.5])
+    initial_position = np.array([1.2108, -1.8, 1.5])  # Aisle 1 start
     initial_orientation = np.array([0.0, 0.0, 0.0, 1.0])
 
     iris = Multirotor(
@@ -221,6 +223,54 @@ def main():
     print(f"[Starlink-Win] Iris drone spawned at position {initial_position}")
 
     # -------------------------------------------------------------------------
+    # Step 6b: Collision — rack boxes + drone sphere collider
+    # -------------------------------------------------------------------------
+    RACK_DEPTH = 1.4216
+    RACK_WIDTH = 0.6035
+    RACK_HEIGHT = 3.1663
+    RACK_HALF_HEIGHT = RACK_HEIGHT / 2.0
+
+    stage = omni.usd.get_context().get_stage()
+
+    with open(config_path, encoding="utf-8") as f_col:
+        col_cfg = yaml.safe_load(f_col)
+
+    UsdGeom.Xform.Define(stage, "/World/Colliders")
+    for rack in col_cfg["racks"]:
+        rid = rack["id"]
+        vc = rack["position"]
+        box_path = f"/World/Colliders/{rid}_collider"
+        box = UsdGeom.Cube.Define(stage, box_path)
+        box.GetSizeAttr().Set(1.0)
+        xf = UsdGeom.Xformable(box)
+        xf.AddTranslateOp().Set(Gf.Vec3d(vc[0], vc[1], RACK_HALF_HEIGHT))
+        xf.AddScaleOp().Set(Gf.Vec3f(RACK_DEPTH, RACK_WIDTH, RACK_HEIGHT))
+        UsdPhysics.CollisionAPI.Apply(box.GetPrim())
+        physx_col = PhysxSchema.PhysxCollisionAPI.Apply(box.GetPrim())
+        physx_col.CreateContactOffsetAttr(0.02)
+        physx_col.CreateRestOffsetAttr(0.01)
+        UsdGeom.Imageable(box.GetPrim()).MakeInvisible()
+        print(
+            f"[Collision] {rid} box at "
+            f"({vc[0]:.4f}, {vc[1]:.4f}, {RACK_HALF_HEIGHT:.4f})"
+        )
+
+    drone_body_path = "/World/drone0/body"
+    if not stage.GetPrimAtPath(drone_body_path).IsValid():
+        drone_body_path = "/World/drone0"
+    collider_path = f"{drone_body_path}/drone_collider"
+    sphere = UsdGeom.Sphere.Define(stage, collider_path)
+    sphere.GetRadiusAttr().Set(0.2)
+    UsdPhysics.CollisionAPI.Apply(sphere.GetPrim())
+    physx_col = PhysxSchema.PhysxCollisionAPI.Apply(sphere.GetPrim())
+    physx_col.CreateContactOffsetAttr(0.02)
+    physx_col.CreateRestOffsetAttr(0.01)
+    UsdGeom.Imageable(sphere.GetPrim()).MakeInvisible()
+    print(f"[Collision] drone0 sphere collider r=0.2m at {collider_path}")
+
+    simulation_app.update()
+
+    # -------------------------------------------------------------------------
     # Step 7: OmniGraph ROS 2 publishers — SKIP on Windows
     # -------------------------------------------------------------------------
     # Windows Isaac Sim doesn't bundle ROS 2. OmniGraph publishers are skipped.
@@ -230,8 +280,6 @@ def main():
     # -------------------------------------------------------------------------
     # Step 8: Thermal visualization + metrics
     # -------------------------------------------------------------------------
-    import yaml
-
     rack_visualizer = None
     thermal_field = None
     ambient_temp = None
@@ -271,28 +319,31 @@ def main():
         ooda_backend._target_position = ooda_backend._patrol_waypoints[0].copy()
         print(f"[Starlink-Win] Patrol waypoints updated: {len(patrol_wps)} points")
 
-    # Investigate positions — approach from nearest patrol aisle
-    # Row A (X=0): approach from +X (Aisle 1 at X=1.035)
-    # Row B (X=2.07): approach from -X (Aisle 1 at X=1.035)
-    # Row C (X=4.14): approach from -X (Aisle 2 at X=3.105)
+    # Investigate positions — at nearest aisle center, rack's Y, patrol altitude
+    aisle_1_x = layout_cfg["aisles"]["aisle_1_center_x"]
+    aisle_2_x = layout_cfg["aisles"]["aisle_2_center_x"]
     investigate_positions = {}
     for rack in layout_cfg["racks"]:
         rid = rack["id"]
         pos = rack["position"]
         row = rack["row"]
-        if row == "A":
-            offset_x = 1.0
-        elif row == "B":
-            offset_x = -1.0
-        else:  # Row C
-            offset_x = -1.0
-        investigate_positions[rid] = [pos[0] + offset_x, pos[1], 1.5]
+        inv_x = aisle_1_x if row in ("A", "B") else aisle_2_x
+        investigate_positions[rid] = [inv_x, pos[1], 1.5]
     ooda_backend.set_investigate_positions(investigate_positions)
     ooda_backend.set_mpc_optimizer(mpc_optimizer, thermal_field)
     print(
         f"[Starlink-Win] Investigate positions computed for "
         f"{len(investigate_positions)} racks"
     )
+
+    # Aisle-aware waypoint router for safe cross-aisle paths
+    from thermalsight_ooda.waypoint_router import WaypointRouter
+
+    router = WaypointRouter(config_path=config_path)
+    ooda_backend.set_router(router)
+    investigate_aisles = {r["id"]: r["investigate_aisle"] for r in layout_cfg["racks"]}
+    ooda_backend.set_investigate_aisles(investigate_aisles)
+    print("[Starlink-Win] WaypointRouter + investigate aisles configured")
 
     # -------------------------------------------------------------------------
     # Step 9: Reset and run simulation

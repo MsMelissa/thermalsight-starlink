@@ -94,7 +94,9 @@ def validate(log_path: str) -> bool:
         status = "PASS" if settle_ok else "FAIL"
         if not settle_ok:
             all_pass = False
-        print(f"{status}  [settling < 4.0s] first 0.5s in-band at t={settling_time:.3f}s")
+        print(
+            f"{status}  [settling < 4.0s] first 0.5s in-band at t={settling_time:.3f}s"
+        )
     else:
         print("FAIL  [settling < 4.0s] never held ±0.1m of setpoint for 0.5s")
         all_pass = False

@@ -86,10 +86,10 @@ def main():
     # This gives a full color ramp across the scene for the portfolio shot.
 
     RAMP = [
-        (20.0, Gf.Vec3f(0.0, 0.0, 1.0)),   # blue
-        (35.0, Gf.Vec3f(0.0, 1.0, 0.0)),   # green
-        (50.0, Gf.Vec3f(1.0, 1.0, 0.0)),   # yellow
-        (65.0, Gf.Vec3f(1.0, 0.0, 0.0)),   # red
+        (20.0, Gf.Vec3f(0.0, 0.0, 1.0)),  # blue
+        (35.0, Gf.Vec3f(0.0, 1.0, 0.0)),  # green
+        (50.0, Gf.Vec3f(1.0, 1.0, 0.0)),  # yellow
+        (65.0, Gf.Vec3f(1.0, 0.0, 0.0)),  # red
     ]
 
     def temp_to_color(temp):
@@ -107,14 +107,34 @@ def main():
 
     # Temperature assignments for visual variety
     rack_temps = {
-        "rack_01": 25, "rack_02": 30, "rack_03": 38, "rack_04": 42,
-        "rack_05": 45, "rack_06": 50, "rack_07": 55, "rack_08": 58,
-        "rack_09": 60, "rack_10": 63, "rack_11": 68, "rack_12": 72,
+        "rack_01": 25,
+        "rack_02": 30,
+        "rack_03": 38,
+        "rack_04": 42,
+        "rack_05": 45,
+        "rack_06": 50,
+        "rack_07": 55,
+        "rack_08": 58,
+        "rack_09": 60,
+        "rack_10": 63,
+        "rack_11": 68,
+        "rack_12": 72,
     }
 
-    rows = {"rack_01": "A", "rack_02": "A", "rack_03": "A", "rack_04": "A",
-            "rack_05": "B", "rack_06": "B", "rack_07": "B", "rack_08": "B",
-            "rack_09": "C", "rack_10": "C", "rack_11": "C", "rack_12": "C"}
+    rows = {
+        "rack_01": "A",
+        "rack_02": "A",
+        "rack_03": "A",
+        "rack_04": "A",
+        "rack_05": "B",
+        "rack_06": "B",
+        "rack_07": "B",
+        "rack_08": "B",
+        "rack_09": "C",
+        "rack_10": "C",
+        "rack_11": "C",
+        "rack_12": "C",
+    }
 
     print("[Capture] Applying thermal emissive colors to racks")
     for rack_id, temp in rack_temps.items():
@@ -136,11 +156,11 @@ def main():
         shader.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(0.7)
         shader.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(0.5)
         shader.CreateInput("emissiveColor", Sdf.ValueTypeNames.Color3f).Set(color)
-        mat.CreateSurfaceOutput().ConnectToSource(
-            shader.ConnectableAPI(), "surface"
-        )
+        mat.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
         UsdShade.MaterialBindingAPI.Apply(prim).Bind(mat)
-        print(f"  {rack_id}: {temp}C → ({color[0]:.2f}, {color[1]:.2f}, {color[2]:.2f})")
+        print(
+            f"  {rack_id}: {temp}C → ({color[0]:.2f}, {color[1]:.2f}, {color[2]:.2f})"
+        )
 
     simulation_app.update()
 
@@ -182,7 +202,7 @@ def main():
         # Compute camera transform (look-at)
         pos = cam_cfg["position"]
         target = cam_cfg["target"]
-        forward = (target - pos)
+        forward = target - pos
         forward_len = forward.GetLength()
         if forward_len > 1e-6:
             forward = forward / forward_len

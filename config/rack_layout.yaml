@@ -1,137 +1,145 @@
 # =============================================================================
-# Data Center Rack Layout — 3 aisles, 12 racks, 3 AC units
+# Data Center Rack Layout — 3 rows, 12 racks, 3 AC units
 # =============================================================================
-# Hot aisle / cold aisle configuration:
-#   Row A (left)  faces →  hot_aisle_1  ← faces  Row B (right)
-#   Row B (left)  faces →  hot_aisle_2  ← faces  Row C (right)
+# Day 6: Positions are VISUAL CENTERS (bbox-corrected, not prim origins).
+# Prim translates in the USDA differ from these by the bbox origin offset.
 #
-# Layout (top-down, Y-axis = aisle direction, X-axis = across aisles):
+# Rack mesh bbox probe results (Rack_42U_A_01.usd, metersPerUnit=0.01):
+#   BBox offset (visual_center - prim_origin):
+#     rot=0°:   dx=-0.7211, dy=+0.3012, dz=+1.5832
+#     rot=180°: dx=+0.7211, dy=-0.3012, dz=+1.5832
+#   Prim translate = visual_center - offset
 #
-#   Row A:  rack_01  rack_02  rack_03  rack_04     (facing +X into hot_1)
-#           ─────── cold aisle 1 ───────
-#   Row B:  rack_05  rack_06  rack_07  rack_08     (left face -X into hot_1, right face +X into hot_2)
-#           ─────── cold aisle 2 ───────
-#   Row C:  rack_09  rack_10  rack_11  rack_12     (facing -X into hot_2)
+# Hot aisle / cold aisle layout:
+#   Row A front (+X) → [Aisle 1, 1.0m] ← Row B front (-X)
+#   Row B back (+X)  → [Aisle 2, 1.0m] ← Row C back (-X)
+#   Row C front (+X) → (open)
 #
-# Dimensions:
-#   Rack: 0.6m wide (Y) × 1.07m deep (X) × 2.0m tall (Z)
-#   Cold aisle width: 1.2m
-#   Hot aisle width: 1.0m
-#   Rack-to-rack spacing within row: 0.6m center-to-center along Y
-#
-# Coordinate system: Isaac Sim ENU (X=East, Y=North, Z=Up)
-# Scene centered so drone patrol is near origin
+# Equal 1.0m aisles between all adjacent rows.
 # =============================================================================
 
-# Rack depth along X:       1.07m
-# Hot aisle:                 1.00m
-# Cold aisle:                1.20m
-# Row A center X:            0.0
-# Hot aisle 1 center X:      0.0 + 0.535 + 0.5 = 1.035
-# Row B center X:            1.035 + 0.5 + 0.535 = 2.07
-# Hot aisle 2 center X:      2.07 + 0.535 + 0.5 = 3.105
-# Row C center X:            3.105 + 0.5 + 0.535 = 4.14
-#
-# Y positions: 4 racks at 0.6m spacing, centered around Y=0
-#   Y = -0.9, -0.3, 0.3, 0.9
+rack_dimensions:
+  depth_m: 1.4216
+  width_m: 0.6035
+  height_m: 3.1663
+  asset_meters_per_unit: 0.01
+  bbox_offset_rot0: [-0.7211, 0.3012, 1.5832]
+  bbox_offset_rot180: [0.7211, -0.3012, 1.5832]
+  note: Queried from USD bounding box via probe_rack_bbox.py, converted to meters
+
+aisles:
+  aisle_width_m: 1.0
+  aisle_1_center_x: 1.2108
+  aisle_2_center_x: 3.6324
 
 racks:
-  # --- Row A: faces +X (into hot aisle 1) --- rotation 180°
+  # --- Row A: faces +X (into aisle 1) --- rotation 180°
   - id: "rack_01"
-    position: [0.0, -0.9, 0.0]
+    position: [0.0, -0.9803, 0.0]
     rotation_deg: 180
     row: "A"
     aisle: "hot_1"
+    investigate_aisle: 1
   - id: "rack_02"
-    position: [0.0, -0.3, 0.0]
+    position: [0.0, -0.3268, 0.0]
     rotation_deg: 180
     row: "A"
     aisle: "hot_1"
+    investigate_aisle: 1
   - id: "rack_03"
-    position: [0.0, 0.3, 0.0]
+    position: [0.0, 0.3268, 0.0]
     rotation_deg: 180
     row: "A"
     aisle: "hot_1"
+    investigate_aisle: 1
   - id: "rack_04"
-    position: [0.0, 0.9, 0.0]
+    position: [0.0, 0.9803, 0.0]
     rotation_deg: 180
     row: "A"
     aisle: "hot_1"
+    investigate_aisle: 1
 
-  # --- Row B: faces -X (into hot aisle 1) --- rotation 0°
+  # --- Row B: faces -X (into aisle 1) --- rotation 0°
+  # Row B front face (-X) investigated from aisle 1.
+  # Back-face investigation deferred to multi-drone milestone.
   - id: "rack_05"
-    position: [2.07, -0.9, 0.0]
+    position: [2.4216, -0.9803, 0.0]
     rotation_deg: 0
     row: "B"
     aisle: "hot_1"
+    investigate_aisle: 1
   - id: "rack_06"
-    position: [2.07, -0.3, 0.0]
+    position: [2.4216, -0.3268, 0.0]
     rotation_deg: 0
     row: "B"
     aisle: "hot_1"
+    investigate_aisle: 1
   - id: "rack_07"
-    position: [2.07, 0.3, 0.0]
+    position: [2.4216, 0.3268, 0.0]
     rotation_deg: 0
     row: "B"
     aisle: "hot_1"
+    investigate_aisle: 1
   - id: "rack_08"
-    position: [2.07, 0.9, 0.0]
+    position: [2.4216, 0.9803, 0.0]
     rotation_deg: 0
     row: "B"
     aisle: "hot_1"
+    investigate_aisle: 1
 
-  # --- Row C: faces -X (into hot aisle 2) --- rotation 180°
+  # --- Row C: faces +X (into hot aisle 2) --- rotation 180°
   - id: "rack_09"
-    position: [4.14, -0.9, 0.0]
+    position: [4.8432, -0.9803, 0.0]
     rotation_deg: 180
     row: "C"
     aisle: "hot_2"
+    investigate_aisle: 2
   - id: "rack_10"
-    position: [4.14, -0.3, 0.0]
+    position: [4.8432, -0.3268, 0.0]
     rotation_deg: 180
     row: "C"
     aisle: "hot_2"
+    investigate_aisle: 2
   - id: "rack_11"
-    position: [4.14, 0.3, 0.0]
+    position: [4.8432, 0.3268, 0.0]
     rotation_deg: 180
     row: "C"
     aisle: "hot_2"
+    investigate_aisle: 2
   - id: "rack_12"
-    position: [4.14, 0.9, 0.0]
+    position: [4.8432, 0.9803, 0.0]
     rotation_deg: 180
     row: "C"
     aisle: "hot_2"
+    investigate_aisle: 2
 
 ac_units:
-  # AC unit at end of hot aisle 1 (blows along -Y into the aisle)
   - id: "ac_01"
-    position: [1.035, 2.0, 1.0]
+    position: [1.2108, 1.98, 0.9]
     direction: [0.0, -1.0, 0.0]
     force_N: 6.0
     radius: 3.0
 
-  # AC unit at start of hot aisle 1 (blows along +Y)
   - id: "ac_02"
-    position: [1.035, -2.0, 1.0]
+    position: [1.2108, -1.98, 0.9]
     direction: [0.0, 1.0, 0.0]
     force_N: 6.0
     radius: 3.0
 
-  # AC unit at end of hot aisle 2 (blows along -Y)
   - id: "ac_03"
-    position: [3.105, 2.0, 1.0]
+    position: [3.6324, 1.98, 0.9]
     direction: [0.0, -1.0, 0.0]
     force_N: 6.0
     radius: 3.0
 
-# Patrol waypoints for drone0 — rectangle around rack rows at 1.5m altitude
-# Cross-aisle segments at Y=±1.8 (0.6m past rack edges at Y=±1.2)
+# Patrol waypoints — rectangle through aisle 1 and aisle 2 at 1.5m altitude
+# Cross-aisle segments at Y=±1.8 (0.518m past rack edges at Y=±1.282)
 patrol_waypoints:
   drone0:
-    - [1.035, -1.8, 1.5]   # hot aisle 1 start
-    - [1.035,  1.8, 1.5]   # hot aisle 1 end
-    - [3.105,  1.8, 1.5]   # hot aisle 2 end
-    - [3.105, -1.8, 1.5]   # hot aisle 2 start
+    - [1.2108, -1.8, 1.5]   # aisle 1 south
+    - [1.2108,  1.8, 1.5]   # aisle 1 north
+    - [3.6324,  1.8, 1.5]   # aisle 2 north
+    - [3.6324, -1.8, 1.5]   # aisle 2 south
 
 thermal:
   anomaly_threshold_c: 85

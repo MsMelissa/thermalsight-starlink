@@ -35,9 +35,7 @@ class StubThermalField:
         """
         temps = {}
         for i in range(self.num_racks):
-            temp = self.base_temps[i] + 15.0 * np.sin(
-                sim_time * 0.5 + i * 0.5
-            )
+            temp = self.base_temps[i] + 15.0 * np.sin(sim_time * 0.5 + i * 0.5)
             temp = float(np.clip(temp, 18.0, 75.0))
             temps[f"rack_{i + 1:02d}"] = temp
         return temps

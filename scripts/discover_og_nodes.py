@@ -1,4 +1,5 @@
 """Discover OmniGraph ROS 2 node types available in this Isaac Sim build."""
+
 import os
 import sys
 
@@ -8,7 +9,9 @@ _JAZZY_RCLPY = "/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/rclpy"
 if os.path.isdir(_JAZZY_LIB):
     ld_path = os.environ.get("LD_LIBRARY_PATH", "")
     if _JAZZY_LIB not in ld_path:
-        os.environ["LD_LIBRARY_PATH"] = f"{ld_path}:{_JAZZY_LIB}" if ld_path else _JAZZY_LIB
+        os.environ["LD_LIBRARY_PATH"] = (
+            f"{ld_path}:{_JAZZY_LIB}" if ld_path else _JAZZY_LIB
+        )
     _sys_jazzy = "/opt/ros/jazzy/lib/python3.12/site-packages"
     if _sys_jazzy in os.environ.get("PYTHONPATH", ""):
         parts = os.environ["PYTHONPATH"].split(os.pathsep)
@@ -20,6 +23,7 @@ if os.path.isdir(_JAZZY_LIB):
     os.environ.setdefault("RMW_IMPLEMENTATION", "rmw_fastrtps_cpp")
 
 from isaacsim import SimulationApp
+
 app = SimulationApp({"headless": True})
 
 import omni.graph.core as og
@@ -55,6 +59,7 @@ for name in known_ros2_types:
 
 # Method 2: Search .ogn files on disk for definitive list
 import glob
+
 print("\n=== OGN files in ROS 2 bridge extension ===")
 ogn_files = glob.glob("/isaac-sim/exts/isaacsim.ros2.bridge/**/*.ogn", recursive=True)
 for f in sorted(ogn_files):

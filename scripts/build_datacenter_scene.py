@@ -50,8 +50,8 @@ def parse_args():
 # ---------------------------------------------------------------------------
 # Layout parameters (meters)
 # ---------------------------------------------------------------------------
-HOT_AISLE_WIDTH = 1.2  # between rack fronts across hot aisle
-COLD_AISLE_WIDTH = 1.5  # between rack backs across cold aisle
+HOT_AISLE_WIDTH = 1.0  # between rack fronts across hot aisle (equal aisles)
+COLD_AISLE_WIDTH = 1.0  # between rack backs across cold aisle (equal aisles)
 RACK_GAP = 0.05  # gap between adjacent racks in a row (Y-axis)
 RACKS_PER_ROW = 4
 
@@ -69,7 +69,7 @@ def main():
     print("[BuildScene] SimulationApp initialized")
 
     import omni.usd
-    from pxr import Gf, Kind, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
+    from pxr import Gf, Kind, Sdf, Usd, UsdGeom, UsdShade
 
     # ---- Asset paths (container-relative) ----
     ASSET_ROOT = "/workspace/starlink/assets/datacenter/Assets/DigitalTwin"
@@ -114,22 +114,37 @@ def main():
 
     bbox_cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default"])
     rack_bbox = bbox_cache.ComputeWorldBound(probe_prim)
-    rack_range = rack_bbox.GetRange()
+    # ComputeAlignedRange() applies the transform matrix → world-space AABB
+    rack_range = rack_bbox.ComputeAlignedRange()
     raw_size = rack_range.GetSize()
+    raw_min = rack_range.GetMin()
+    raw_max = rack_range.GetMax()
+    raw_center = (raw_min + raw_max) / 2.0
 
-    # Convert bbox from asset units to meters
-    # If asset is in cm (metersPerUnit=0.01), bbox values are in cm on our
-    # meters stage because USD references preserve the source units.
+    # The probe prim has no scale (it was added as a raw reference on a
+    # meters stage). The bbox is in asset units (cm). Convert to meters.
     scale = asset_meters_per_unit  # e.g. 0.01 for cm-authored assets
     rack_depth = float(raw_size[0]) * scale  # X extent in meters
     rack_width = float(raw_size[1]) * scale  # Y extent in meters
     rack_height = float(raw_size[2]) * scale  # Z extent in meters
+
+    # Origin-to-center offset in meters (for the unscaled, unrotated probe).
+    # At rot=0° with scale applied, visual_center = prim_origin + offset_rot0.
+    # At rot=180°, the X and Y components flip sign.
+    bbox_offset_x = float(raw_center[0]) * scale
+    bbox_offset_y = float(raw_center[1]) * scale
+    bbox_offset_z = float(raw_center[2]) * scale
+    # rot=0°:   offset = (bbox_offset_x, bbox_offset_y, bbox_offset_z)
+    # rot=180°: offset = (-bbox_offset_x, -bbox_offset_y, bbox_offset_z)
 
     print(
         f"  Raw bbox size: {raw_size[0]:.1f} × {raw_size[1]:.1f} × {raw_size[2]:.1f} (asset units)"
     )
     print(
         f"  Converted to meters: {rack_depth:.3f}m (depth) × {rack_width:.3f}m (width) × {rack_height:.3f}m (height)"
+    )
+    print(
+        f"  BBox center offset (rot=0°): ({bbox_offset_x:.4f}, {bbox_offset_y:.4f}, {bbox_offset_z:.4f})"
     )
 
     # Clean up probe
@@ -250,26 +265,35 @@ def main():
     rack_prim_paths = []
     for cfg in rack_configs:
         rack_id = cfg["id"]
-        pos = cfg["position"]
+        vis_center = cfg["position"]  # desired visual center
         rot = cfg["rotation_deg"]
         row = cfg["row"]
+
+        # Compute prim translate from visual center by subtracting bbox offset.
+        # rot=0°:   offset = (bbox_offset_x, bbox_offset_y, 0)  [Z handled by floor]
+        # rot=180°: offset = (-bbox_offset_x, -bbox_offset_y, 0) [X,Y flip sign]
+        if rot == 0:
+            prim_x = vis_center[0] - bbox_offset_x
+            prim_y = vis_center[1] - bbox_offset_y
+        else:  # 180°
+            prim_x = vis_center[0] + bbox_offset_x  # minus negative = plus
+            prim_y = vis_center[1] + bbox_offset_y
 
         prim_path = f"/World/DataCenter/Row_{row}/{rack_id}"
         rack_prim = stage.DefinePrim(prim_path, "Xform")
         rack_prim.GetReferences().AddReference(RACK_USD)
-        # NOTE: PhysicsCollisionAPI on Xform with 0.01 scale creates collision
-        # mesh at 100x size (local cm space interpreted as meters). Rack collision
-        # requires explicit box colliders at runtime — deferred to Day 6.
+        # Collision handled by runtime box colliders (starlink_standalone.py)
 
         xf = UsdGeom.Xformable(rack_prim)
-        xf.AddTranslateOp().Set(Gf.Vec3d(pos[0], pos[1], pos[2]))
+        xf.AddTranslateOp().Set(Gf.Vec3d(prim_x, prim_y, 0.0))
         if rot != 0:
             xf.AddRotateZOp().Set(float(rot))
         xf.AddScaleOp().Set(prim_scale)
 
         rack_prim_paths.append(prim_path)
         print(
-            f"  {rack_id}: pos=({pos[0]:.3f}, {pos[1]:.3f}, {pos[2]:.3f}), rot={rot}°, collision=True"
+            f"  {rack_id}: visual=({vis_center[0]:.3f}, {vis_center[1]:.3f}), "
+            f"prim=({prim_x:.4f}, {prim_y:.4f}), rot={rot}°"
         )
 
     # ==================================================================
@@ -399,13 +423,22 @@ def main():
             "width_m": round(rack_width, 4),
             "height_m": round(rack_height, 4),
             "asset_meters_per_unit": asset_meters_per_unit,
-            "note": "Queried from USD bounding box, converted to meters",
+            "bbox_offset_rot0": [
+                round(bbox_offset_x, 4),
+                round(bbox_offset_y, 4),
+                round(bbox_offset_z, 4),
+            ],
+            "bbox_offset_rot180": [
+                round(-bbox_offset_x, 4),
+                round(-bbox_offset_y, 4),
+                round(bbox_offset_z, 4),
+            ],
+            "note": "Queried from USD bounding box via probe_rack_bbox.py, converted to meters",
         },
         "aisles": {
-            "hot_aisle_width_m": HOT_AISLE_WIDTH,
-            "cold_aisle_width_m": COLD_AISLE_WIDTH,
-            "hot_aisle_1_center_x": round(hot_aisle_1_x, 4),
-            "hot_aisle_2_center_x": round(hot_aisle_2_x, 4),
+            "aisle_width_m": HOT_AISLE_WIDTH,
+            "aisle_1_center_x": round(hot_aisle_1_x, 4),
+            "aisle_2_center_x": round(hot_aisle_2_x, 4),
         },
         "racks": [
             {
