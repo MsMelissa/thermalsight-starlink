@@ -1,0 +1,28 @@
+[package]
+version = "0.1.0"
+title = "ThermalSight Dashboard"
+description = "Operator-facing dashboard for the Starlink data center digital twin."
+authors = ["Mel Torres"]
+category = "simulation"
+keywords = ["isaac", "thermalsight", "starlink", "dashboard"]
+repository = ""
+readme = "docs/README.md"
+
+[package.target]
+kit = ["107.3"]
+
+[dependencies]
+"omni.ui" = {}
+"omni.kit.app" = {}
+"omni.kit.uiapp" = {}
+"omni.usd" = {}
+
+[[python.module]]
+name = "thermalsight_dashboard"
+
+[[python.module]]
+name = "thermalsight_ooda"
+path = "../../thermalsight_ooda"
+
+[settings]
+exts."thermalsight_dashboard".window_title = "ThermalSight — Operator Dashboard"

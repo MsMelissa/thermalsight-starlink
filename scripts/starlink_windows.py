@@ -102,6 +102,33 @@ def main():
     print("[Starlink-Win] SimulationApp initialized")
 
     # -------------------------------------------------------------------------
+    # Step 1b: Register ThermalSight dashboard extension search path
+    # -------------------------------------------------------------------------
+    # Sync target for Day 7: WSL2-native deps/ via UNC. Keeps one source of
+    # truth; Windows Isaac Sim resolves through 9P without a robocopy step.
+    if not CONFIG["headless"]:
+        try:
+            import omni.kit.app
+
+            ext_search_path = r"\\wsl$\Ubuntu-22.04\home\melab\project\starlink\deps"
+            ext_manager = omni.kit.app.get_app().get_extension_manager()
+            try:
+                ext_manager.add_path(ext_search_path)
+            except AttributeError:
+                import carb.settings
+
+                settings = carb.settings.get_settings()
+                existing = list(settings.get("/app/exts/folders") or [])
+                if ext_search_path not in existing:
+                    settings.set("/app/exts/folders", existing + [ext_search_path])
+            ext_manager.set_extension_enabled_immediate("thermalsight_dashboard", True)
+            print(
+                f"[Starlink-Win] ThermalSight dashboard enabled from {ext_search_path}"
+            )
+        except Exception as e:
+            print(f"[Starlink-Win] Dashboard extension load skipped (continuing): {e}")
+
+    # -------------------------------------------------------------------------
     # Step 2: Import everything (after SimulationApp)
     # -------------------------------------------------------------------------
     import numpy as np
