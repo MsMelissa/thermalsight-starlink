@@ -170,6 +170,8 @@ Three approaches were tried and all failed:
 - Day 3: OODABackend — drone flies under PID control, patrols waypoints, phase skeleton wired
 - Day 4: Data center scene + AC wind disturbance + thermal rack visualization + PUE metrics
 - Day 5: Full stochastic thermal model + MPC optimizer + OODA loop validated (dual-runtime)
+- Day 6: Visual validation + multi-aisle PhysX (bbox-measured geometry, aisle-aware routing, PhysX collision, fault-tolerant fallback, 77 tests passing)
+- Day 7 v2 (2026-04-20): **aborted** after four Kit 107.3 quirks (see `docs/day7-retrospective.md`). Reverted to Day 6 baseline; `thermalsight_ooda/alerts.py` (ThermalAlert dataclass) preserved. Pivoting to NVIDIA GTC 2026 Pandora architecture — React + TypeScript frontend + WebRTC video/data channels — for v3.
 
 ## Key Reference Links
 - Isaac Sim 5.1 docs: https://docs.isaacsim.omniverse.nvidia.com/5.1.0/
