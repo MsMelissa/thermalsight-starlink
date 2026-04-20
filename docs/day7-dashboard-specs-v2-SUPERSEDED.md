@@ -1,3 +1,13 @@
+> **⚠ SUPERSEDED — do not implement from this document.**
+>
+> The `omni.ui` in-process extension architecture described below was abandoned on 2026-04-20 after hitting four distinct Kit 107.3 quirks in sequence (UNC path mangling, `omni.kit.app` misclassified as discoverable extension, unsupported `[[python.module]]` sibling path, extension-discovery race). Day 7 is pivoting to the NVIDIA GTC 2026 Pandora reference architecture — React + TypeScript frontend with WebRTC video/data channels from Kit as a pure backend.
+>
+> Day 7 v3 spec will replace this document. See `docs/day7-retrospective.md` for the full context of the pivot and what from this file carries forward.
+>
+> **This file is preserved only as historical record for the retrospective — not as implementation guidance.**
+>
+> ---
+
 # Day 7 — Technical Specification v2
 
 ## Native `omni.ui` Operational Dashboard & Mock Alert System

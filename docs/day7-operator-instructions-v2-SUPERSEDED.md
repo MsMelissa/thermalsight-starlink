@@ -1,3 +1,11 @@
+> **⚠ SUPERSEDED — do not follow these instructions.**
+>
+> The operator playbook below was written for the `omni.ui` extension sprint (see `day7-dashboard-specs-v2-SUPERSEDED.md`). That architecture was abandoned on 2026-04-20 — Day 7 is pivoting to the NVIDIA GTC 2026 Pandora pattern (React + TypeScript + WebRTC). Day 7 v3 operator instructions will replace this file.
+>
+> See `docs/day7-retrospective.md` for the full context. Preserved here for retrospective only.
+>
+> ---
+
 # Day 7 — Operator Instructions v2
 
 ## Mel's Playbook for the Dashboard & Mock Alert Sprint

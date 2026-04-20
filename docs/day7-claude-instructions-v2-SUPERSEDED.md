@@ -1,3 +1,11 @@
+> **⚠ SUPERSEDED — do not follow these instructions.**
+>
+> These instructions prepared Claude Code to build the `omni.ui` extension dashboard described in `day7-dashboard-specs-v2-SUPERSEDED.md`. That architecture was abandoned on 2026-04-20; see `docs/day7-retrospective.md` for why.
+>
+> Day 7 v3 instructions will replace this file. Preserved for retrospective only.
+>
+> ---
+
 # Day 7 — Claude Code Instructions v2
 
 ## Operational Dashboard & Mock Alert System Sprint
