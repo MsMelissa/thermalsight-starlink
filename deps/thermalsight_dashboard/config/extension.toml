@@ -22,12 +22,9 @@ kit = ["107.3"]
 [[python.module]]
 name = "thermalsight_dashboard"
 
-# thermalsight_ooda (sibling package at project root) is exposed via
-# sys.path insertion in thermalsight_dashboard/__init__.py. Kit 107.3's
-# [[python.module]] path key only exposes directories INSIDE the
-# extension root — a 600-extension grep of /isaacsim/exts +
-# /isaacsim/extscache found zero uses of '..' in a python.module path.
-# Do not re-introduce a sibling-path [[python.module]] block here.
+[[python.module]]
+name = "thermalsight_ooda"
+path = "../../thermalsight_ooda"
 
 [settings]
 exts."thermalsight_dashboard".window_title = "ThermalSight — Operator Dashboard"

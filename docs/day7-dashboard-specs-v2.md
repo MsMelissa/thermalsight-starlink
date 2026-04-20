@@ -252,10 +252,11 @@ kit = ["107.3"]
 [[python.module]]
 name = "thermalsight_dashboard"
 
-# thermalsight_ooda (sibling at project root) is exposed via sys.path
-# insertion in thermalsight_dashboard/__init__.py. Kit 107.3's
-# [[python.module]] path key only accepts directories INSIDE the
-# extension root — see §4.2 Notes for evidence.
+# Make the project's thermalsight_ooda package importable inside the extension.
+# Path is relative to this extension's root (deps/thermalsight_dashboard/).
+[[python.module]]
+name = "thermalsight_ooda"
+path = "../../thermalsight_ooda"
 
 [settings]
 exts."thermalsight_dashboard".window_title = "ThermalSight — Operator Dashboard"
@@ -266,7 +267,7 @@ Notes:
 - **Do not declare `omni.isaac.*` dependencies.** The extension only needs Kit UI and USD interfaces; keeping the dependency list minimal speeds up load and isolates the extension from Isaac Sim internal churn.
 - **Do not declare `omni.kit.app` as a dependency.** It is a runtime Python module auto-provided by Kit (reachable via `import omni.kit.app`) — not a discoverable extension in Kit's registry. Listing it in `[dependencies]` causes the resolver to report the extension as unsatisfiable with `version='^'` (its default constraint), which surfaces as `Can't find extension with name: omni.kit.app` on startup. Pegasus's working extension.toml (`deps/pegasus/extensions/pegasus.simulator/config/extension.toml`) is the reference — omit `omni.kit.app` even though the Python code imports it.
 - **`[package.target]`** pins Kit compatibility so the extension refuses to load under future Kit versions until re-tested.
-- **Sibling `thermalsight_ooda` import — use `sys.path` insertion in `__init__.py`, not `[[python.module]]` with a relative external path.** Kit 107.3's `[[python.module]] path = "..."` mechanism only exposes directories **inside** the extension root. A grep across ~600 shipped extensions (`/isaacsim/exts/` + `/isaacsim/extscache/`) returned zero uses of `..` in a `python.module` path; Pegasus's working `extension.toml` does not use `path` at all. An earlier draft of this spec recommended `path = "../../thermalsight_ooda"` — that form silently fails: the extension loads past dependency resolution, then `ModuleNotFoundError: No module named 'thermalsight_ooda'` fires when Kit's importer evaluates the package. The canonical workaround is `sys.path.insert(0, _PROJECT_ROOT)` at the top of `thermalsight_dashboard/__init__.py`, guarded by an existence check on `thermalsight_ooda/alerts.py` so a wrong `_PROJECT_ROOT` surfaces as a `carb.log_error` instead of a confusing downstream `ImportError`. Verify in Phase 1 acceptance by confirming `from thermalsight_ooda.alerts import ThermalAlert` works from the Kit Script Editor.
+- **The second `[[python.module]]` block** is the Omniverse-idiomatic way to expose a sibling Python package without `sys.path` manipulation. Verify it resolves correctly in Phase 1 acceptance by confirming `from thermalsight_ooda.alerts import ThermalAlert` works from the Kit script editor.
 
 ### 4.3 `extension.py` lifecycle skeleton
 
