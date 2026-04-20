@@ -11,9 +11,11 @@ readme = "docs/README.md"
 [package.target]
 kit = ["107.3"]
 
+# Do NOT add "omni.kit.app" here — it is a runtime Python module
+# (reachable via `import omni.kit.app`), not a discoverable Kit extension,
+# so Kit's dependency resolver reports it as unsatisfiable.
 [dependencies]
 "omni.ui" = {}
-"omni.kit.app" = {}
 "omni.kit.uiapp" = {}
 "omni.usd" = {}
 

@@ -241,9 +241,11 @@ icon = "data/icon.png"
 [package.target]
 kit = ["107.3"]
 
+# Do NOT add "omni.kit.app" here — it is a runtime Python module
+# (reachable via `import omni.kit.app`), not a discoverable Kit extension,
+# so Kit's dependency resolver reports it as unsatisfiable.
 [dependencies]
 "omni.ui" = {}
-"omni.kit.app" = {}
 "omni.kit.uiapp" = {}
 "omni.usd" = {}
 
@@ -263,6 +265,7 @@ exts."thermalsight_dashboard".window_title = "ThermalSight — Operator Dashboar
 Notes:
 
 - **Do not declare `omni.isaac.*` dependencies.** The extension only needs Kit UI and USD interfaces; keeping the dependency list minimal speeds up load and isolates the extension from Isaac Sim internal churn.
+- **Do not declare `omni.kit.app` as a dependency.** It is a runtime Python module auto-provided by Kit (reachable via `import omni.kit.app`) — not a discoverable extension in Kit's registry. Listing it in `[dependencies]` causes the resolver to report the extension as unsatisfiable with `version='^'` (its default constraint), which surfaces as `Can't find extension with name: omni.kit.app` on startup. Pegasus's working extension.toml (`deps/pegasus/extensions/pegasus.simulator/config/extension.toml`) is the reference — omit `omni.kit.app` even though the Python code imports it.
 - **`[package.target]`** pins Kit compatibility so the extension refuses to load under future Kit versions until re-tested.
 - **The second `[[python.module]]` block** is the Omniverse-idiomatic way to expose a sibling Python package without `sys.path` manipulation. Verify it resolves correctly in Phase 1 acceptance by confirming `from thermalsight_ooda.alerts import ThermalAlert` works from the Kit script editor.
 
