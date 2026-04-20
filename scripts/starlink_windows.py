@@ -104,27 +104,70 @@ def main():
     # -------------------------------------------------------------------------
     # Step 1b: Register ThermalSight dashboard extension search path
     # -------------------------------------------------------------------------
-    # Sync target for Day 7: WSL2-native deps/ via UNC. Keeps one source of
-    # truth; Windows Isaac Sim resolves through 9P without a robocopy step.
+    # Extension lives at {PROJECT_ROOT}/deps/thermalsight_dashboard/ on the
+    # Windows filesystem, mirrored from WSL by scripts/sync_to_windows.bat
+    # per the Day 5 dual-runtime convention. Kit 107.3 does not accept
+    # \\wsl$\ UNC paths as extension search folders — an earlier version of
+    # this block hard-coded one and silently failed, so we derive from the
+    # --project-root argparse argument instead.
     if not CONFIG["headless"]:
         try:
+            import carb.settings
             import omni.kit.app
 
-            ext_search_path = r"\\wsl$\Ubuntu-22.04\home\melab\project\starlink\deps"
-            ext_manager = omni.kit.app.get_app().get_extension_manager()
-            try:
-                ext_manager.add_path(ext_search_path)
-            except AttributeError:
-                import carb.settings
+            ext_search_path = os.path.join(PROJECT_ROOT, "deps")
+            ext_dir = os.path.join(ext_search_path, "thermalsight_dashboard")
+            if not os.path.isdir(ext_dir):
+                print(
+                    f"[Starlink-Win] WARNING: {ext_dir} not found. "
+                    f"Run scripts\\sync_to_windows.bat before launching so "
+                    f"the dashboard extension is mirrored to Windows."
+                )
 
-                settings = carb.settings.get_settings()
-                existing = list(settings.get("/app/exts/folders") or [])
-                if ext_search_path not in existing:
-                    settings.set("/app/exts/folders", existing + [ext_search_path])
-            ext_manager.set_extension_enabled_immediate("thermalsight_dashboard", True)
-            print(
-                f"[Starlink-Win] ThermalSight dashboard enabled from {ext_search_path}"
+            # Idempotent registration: read the live folder list, drop any
+            # accidentally-registered .py file entries, add our path only if
+            # missing. Repeated launches don't pile up duplicates.
+            settings = carb.settings.get_settings()
+            existing = list(settings.get("/app/exts/folders") or [])
+            cleaned = [p for p in existing if not p.lower().endswith(".py")]
+            target_norm = os.path.normcase(os.path.normpath(ext_search_path))
+            already_present = any(
+                os.path.normcase(os.path.normpath(p)) == target_norm for p in cleaned
             )
+            if not already_present:
+                cleaned.append(ext_search_path)
+            if cleaned != existing:
+                settings.set("/app/exts/folders", cleaned)
+
+            path_status = "already present" if already_present else "newly registered"
+            print(
+                f"[Starlink-Win] Attempting dashboard load. Search path "
+                f"{ext_search_path} ({path_status})."
+            )
+
+            ext_manager = omni.kit.app.get_app().get_extension_manager()
+            ext_manager.set_extension_enabled_immediate("thermalsight_dashboard", True)
+
+            # set_extension_enabled_immediate returns void — verify the
+            # actual post-state so we don't print false success lines.
+            try:
+                is_enabled = ext_manager.is_extension_enabled("thermalsight_dashboard")
+            except AttributeError:
+                is_enabled = None
+            if is_enabled is True:
+                print("[Starlink-Win] thermalsight_dashboard ENABLED (verified).")
+            elif is_enabled is False:
+                print(
+                    "[Starlink-Win] ERROR: thermalsight_dashboard did NOT "
+                    "enable. Check Console above for [omni.ext.plugin] "
+                    "errors and verify sync_to_windows.bat ran successfully."
+                )
+            else:
+                print(
+                    "[Starlink-Win] Dashboard enable requested; verification "
+                    "API unavailable on this Kit build. Check Extension "
+                    "Manager UI for final state."
+                )
         except Exception as e:
             print(f"[Starlink-Win] Dashboard extension load skipped (continuing): {e}")
 
