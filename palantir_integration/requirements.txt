@@ -1,0 +1,5 @@
+# Day 7 v3 Pandora-hybrid event bridge
+# Install: /isaac-sim/python.sh -m pip install -r palantir_integration/requirements.txt
+fastapi>=0.110
+uvicorn[standard]>=0.27
+aiofiles>=23.2

@@ -22,11 +22,16 @@ Control law ported from Pegasus NonlinearController (BSD-3):
 """
 
 from collections import deque
+from dataclasses import asdict
 from enum import Enum
 import time
+from typing import Optional
 
 import numpy as np
 from scipy.spatial.transform import Rotation
+
+from thermalsight_ooda.alerts import ThermalAlert
+from thermalsight_ooda.event_emitter import EventEmitter
 
 try:
     from pegasus.simulator.logic.backends.backend import Backend
@@ -58,12 +63,23 @@ class OODABackend(Backend):
         - start() / stop() / reset() → simulation lifecycle callbacks
     """
 
-    def __init__(self, vehicle_id: int = 0, wind_manager=None, log_dir=None):
+    def __init__(
+        self,
+        vehicle_id: int = 0,
+        wind_manager=None,
+        log_dir=None,
+        event_emitter: Optional[EventEmitter] = None,
+    ):
         super().__init__(config=None)
 
         self._vehicle_id = vehicle_id
         self._wind_manager = wind_manager
         self._log_dir = log_dir or "/workspace/starlink/logs"
+
+        # Pandora-hybrid dashboard event stream (null-safe for headless tests).
+        self._event_emitter = event_emitter
+        self._ooda_cycle_id = 0
+        self._last_telemetry_emit_time = 0.0
 
         # Thermal field data (cached at 1Hz by simulation loop)
         self._thermal_data = None
@@ -185,6 +201,7 @@ class OODABackend(Backend):
         self._investigate_rack_id = None
         self._investigate_arrival_time = None
         self._return_fallback_used = False
+        self._last_telemetry_emit_time = 0.0
         self._waypoint_queue.clear()
         self._current_waypoint_idx = 0
         self._target_position = self._patrol_waypoints[0].copy()
@@ -197,6 +214,58 @@ class OODABackend(Backend):
         self._log_eR.clear()
         self._log_ew.clear()
         self._log_loop_ms.clear()
+
+    # =========================================================================
+    # Dashboard Event Emission (Pandora-hybrid, Day 7)
+    # =========================================================================
+
+    def _emit(self, event_type: str, payload: dict) -> None:
+        """Null-safe wrapper — no-op when event_emitter was not injected."""
+        if self._event_emitter is not None:
+            self._event_emitter.emit(event_type, payload)
+
+    def _location_for_rack(self, rack_id: str) -> str:
+        """Operator-facing location string for the Hazard Log.
+
+        Aisle comes from the loaded config (``self._investigate_aisles`` is
+        populated from ``config/rack_layout.yaml``'s ``investigate_aisle``
+        field — the single source of truth per Day 7 ruling G).
+        """
+        try:
+            idx = int(rack_id.split("_")[1])
+        except (IndexError, ValueError):
+            idx = 0
+        if idx <= 4:
+            row = "A"
+        elif idx <= 8:
+            row = "B"
+        else:
+            row = "C"
+        aisle = self._investigate_aisles.get(rack_id, "?")
+        return f"Row {row} Aisle {aisle}"
+
+    def _emit_telemetry(self) -> None:
+        """Snapshot current drone state to the event stream (2 Hz)."""
+        hot_rack = None
+        if self._thermal_data:
+            rid, temp = max(self._thermal_data.items(), key=lambda item: item[1])
+            hot_rack = {"id": rid, "temperature_c": round(float(temp), 2)}
+        current_aisle = (
+            self._router.current_aisle(self._position)
+            if self._router is not None
+            else None
+        )
+        self._emit(
+            "telemetry",
+            {
+                "timestamp": round(self._sim_time, 3),
+                "drone_position": [round(float(x), 3) for x in self._position],
+                "current_aisle": current_aisle,
+                "hot_rack": hot_rack,
+                "ambient_f": round(float(self._ambient_temp_f), 2),
+                "phase": self._phase.value,
+            },
+        )
 
     def _save_logs(self):
         """Save performance logs to .npz for validate_hover.py."""
@@ -336,6 +405,11 @@ class OODABackend(Backend):
         # --- ACT ---
         self._act(control_output)
 
+        # --- DASHBOARD TELEMETRY (2 Hz via sim-time delta) ---
+        if self._sim_time - self._last_telemetry_emit_time >= 0.5:
+            self._emit_telemetry()
+            self._last_telemetry_emit_time = self._sim_time
+
         # --- WIND DISTURBANCE (external force on rigid body) ---
         if self._wind_manager is not None and self._vehicle is not None:
             wind_force = self._wind_manager.compute_net_force(self._position)
@@ -463,13 +537,40 @@ class OODABackend(Backend):
                             route = [target]
 
                         self._investigate_rack_id = hottest_id
+                        self._ooda_cycle_id += 1
                         print(
                             f"[OODA] Phase: PATROL → INVESTIGATE | "
                             f"{hottest_id} at {hottest_temp:.1f}°C "
                             f"({len(route)} waypoints)"
                         )
+                        alert = ThermalAlert(
+                            timestamp=round(self._sim_time, 3),
+                            location=self._location_for_rack(hottest_id),
+                            rack_id=hottest_id,
+                            temperature_c=round(float(hottest_temp), 2),
+                            severity="CRITICAL",
+                            drone_id=f"drone{self._vehicle_id}",
+                            ooda_cycle_id=self._ooda_cycle_id,
+                        )
+                        self._emit("thermal_alert", asdict(alert))
+                        self._emit(
+                            "agent_diagnostic",
+                            {
+                                "timestamp": round(self._sim_time, 3),
+                                "state": "INITIATING_EVALUATION",
+                                "ooda_cycle_id": self._ooda_cycle_id,
+                                "recommendation": None,
+                                "latency_ms": None,
+                                "dispatch_accuracy_pct": None,
+                                "reasoning_append": None,
+                            },
+                        )
                         self._apply_mpc_cooling(hottest_id, hottest_temp)
-                        self._transition_to(OODAPhase.INVESTIGATE, route=route)
+                        self._transition_to(
+                            OODAPhase.INVESTIGATE,
+                            route=route,
+                            reason="thermal_anomaly",
+                        )
 
         elif self._phase == OODAPhase.INVESTIGATE:
             # Don't evaluate dwell until queue is drained (still in transit)
@@ -480,7 +581,7 @@ class OODABackend(Backend):
                         f"[OODA] Phase: INVESTIGATE → RETURN | timeout "
                         f"({phase_elapsed:.1f}s)"
                     )
-                    self._transition_to(OODAPhase.RETURN)
+                    self._transition_to(OODAPhase.RETURN, reason="transit_timeout")
                 return
 
             dist = np.linalg.norm(self._position - self._target_position)
@@ -499,13 +600,13 @@ class OODABackend(Backend):
                     f"[OODA] Phase: INVESTIGATE → RETURN | dwell complete "
                     f"({dwell_elapsed:.1f}s)"
                 )
-                self._transition_to(OODAPhase.RETURN)
+                self._transition_to(OODAPhase.RETURN, reason="dwell_complete")
             elif phase_elapsed > self._investigate_timeout:
                 print(
                     f"[OODA] Phase: INVESTIGATE → RETURN | timeout "
                     f"({phase_elapsed:.1f}s)"
                 )
-                self._transition_to(OODAPhase.RETURN)
+                self._transition_to(OODAPhase.RETURN, reason="arrival_timeout")
 
         elif self._phase == OODAPhase.RETURN:
             # Wait for queue to drain before checking arrival
@@ -514,7 +615,7 @@ class OODABackend(Backend):
             dist = np.linalg.norm(self._position - self._target_position)
             if dist < self._waypoint_reach_threshold:
                 print("[OODA] Phase: RETURN → PATROL | waypoint reached")
-                self._transition_to(OODAPhase.PATROL)
+                self._transition_to(OODAPhase.PATROL, reason="waypoint_reached")
 
     def _apply_mpc_cooling(self, rack_id, current_temp):
         """Compute MPC cooling action and apply boost to thermal field."""
@@ -531,7 +632,7 @@ class OODABackend(Backend):
         if self._thermal_field is not None:
             self._thermal_field.apply_cooling_boost(rack_id, action["cooling_boost"])
 
-    def _transition_to(self, new_phase, route=None):
+    def _transition_to(self, new_phase, route=None, reason: str = "transition"):
         """Execute a phase transition.
 
         Args:
@@ -539,13 +640,26 @@ class OODABackend(Backend):
             route: List of waypoints from WaypointRouter. First becomes
                    _target_position, rest enqueued. If None, phase-specific
                    default logic applies.
+            reason: Short tag for the dashboard's ``phase_change`` event.
         """
+        prev_phase = self._phase
         self._phase = new_phase
         self._phase_start_time = self._sim_time
         self._last_transition_time = self._sim_time
         self._integral_error = np.zeros(3)
         self._waypoint_queue.clear()
         self._investigate_arrival_time = None
+
+        self._emit(
+            "phase_change",
+            {
+                "timestamp": round(self._sim_time, 3),
+                "from": prev_phase.value,
+                "to": new_phase.value,
+                "ooda_cycle_id": self._ooda_cycle_id,
+                "reason": reason,
+            },
+        )
 
         # If a pre-computed route is provided, load it
         if route is not None and len(route) > 0:
@@ -658,6 +772,16 @@ class OODABackend(Backend):
             f"[OODA] EMERGENCY RETURN fallback | "
             f"pos=({self._position[0]:.2f}, {self._position[1]:.2f}, "
             f"{self._position[2]:.2f}) → wp{chosen_idx} | {reason}"
+        )
+        self._emit(
+            "phase_change",
+            {
+                "timestamp": round(self._sim_time, 3),
+                "from": self._phase.value,
+                "to": self._phase.value,
+                "ooda_cycle_id": self._ooda_cycle_id,
+                "reason": "emergency_fallback",
+            },
         )
 
         # Log to docs/day6-route-log.json

@@ -142,6 +142,7 @@ def main():
     from thermalsight_ooda.thermal_field_node import ThermalFieldNode
     from thermalsight_ooda.ambient_temp_node import AmbientTempNode
     from thermalsight_ooda.mpc_optimizer import ThermalMPCOptimizer
+    from thermalsight_ooda.event_emitter import EventEmitter
 
     os.makedirs(logs_dir, exist_ok=True)
 
@@ -204,8 +205,22 @@ def main():
     iris_config = MultirotorConfig()
     iris_config.thrust_curve = QuadraticThrustCurve()
     iris_config.drag = LinearDrag()
+
+    # Day 7 Pandora-hybrid dashboard: structured events to results/events.jsonl.
+    # FastAPI service at palantir_integration/event_service.py tails this file.
+    import atexit
+    from pathlib import Path
+
+    events_path = Path(PROJECT_ROOT) / "results" / "events.jsonl"
+    event_emitter = EventEmitter(events_path)
+    atexit.register(event_emitter.close)
+    print(f"[Starlink-Win] Event emitter writing to {events_path}")
+
     ooda_backend = OODABackend(
-        vehicle_id=0, wind_manager=wind_manager, log_dir=logs_dir
+        vehicle_id=0,
+        wind_manager=wind_manager,
+        log_dir=logs_dir,
+        event_emitter=event_emitter,
     )
     iris_config.backends = [ooda_backend]
 
