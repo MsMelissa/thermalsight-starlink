@@ -76,6 +76,12 @@ def parse_args():
         default=5000,
         help="Number of physics steps to run (0 = run forever)",
     )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Seed for global numpy RNG (wind turbulence). Deterministic replay.",
+    )
     return parser.parse_args()
 
 
@@ -109,6 +115,17 @@ def main():
     import omni.usd
     from isaacsim.core.api import World
     from pxr import Gf, PhysxSchema, UsdGeom, UsdPhysics
+
+    # Deterministic replay — seed the global numpy RNG used by
+    # thermalsight_ooda/wind_disturbance.py:53 (the only unseeded
+    # stochastic source; thermal_field_node + datacenter_metrics own
+    # their own RandomState(seed=42)). All wind-turbulence draws downstream
+    # of this call reproduce across runs with the same --seed.
+    np.random.seed(args.seed)
+    print(
+        f"[Starlink-Win] Global numpy RNG seeded with {args.seed} "
+        f"(deterministic replay)"
+    )
 
     # Pegasus path
     if pegasus_ext not in sys.path:
@@ -363,6 +380,14 @@ def main():
     # -------------------------------------------------------------------------
     # Step 9: Reset and run simulation
     # -------------------------------------------------------------------------
+    # Tear down any pending physics-step subscriptions before the main loop.
+    # Without this, the referenced datacenter USD's PhysicsScene prim and the
+    # PhysicsScene created by World() desync, triggering the PhysX warning
+    # "Physics scenes stepping is not the same, step subscription will be send
+    # with later step" at startup — which was observed to intermittently leave
+    # the drone with stale thrust inputs during early waypoint transit.
+    # Evidence: isaacsim/core/api/simulation_context/simulation_context.py:977
+    world.stop()
     world.reset()
     print("[Starlink-Win] World reset. Starting simulation...")
     print("[Starlink-Win] Press Ctrl+C or close window to stop")
