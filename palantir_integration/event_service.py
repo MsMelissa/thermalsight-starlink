@@ -70,9 +70,11 @@ async def _tail_events(path: Path):
     ``events.jsonl`` aside (timestamped backup) at every Isaac Sim launch
     then re-creates the path fresh. A naive single-open tail would follow
     the renamed inode and miss every live event. This implementation
-    periodically re-stats the path and, on inode change, closes the
-    current fd and reopens from the beginning of the new inode so events
-    written between rotation and detection are not lost.
+    periodically re-stats the path and reopens on rotation — detected by
+    EITHER inode change (works on ext4/tmpfs) OR the live file's size
+    dropping below the current read position (works on WSL ``/mnt/c/``
+    v9fs where NTFS can reuse an inode across rename+recreate at the same
+    path — observed during the Phase 2 operator gate).
 
     Semantics:
       - First open seeks to EOF so fresh subscribers do not replay history.
@@ -122,13 +124,18 @@ async def _tail_events(path: Path):
                     if now - last_rotation_check >= ROTATE_CHECK_INTERVAL_SECONDS:
                         last_rotation_check = now
                         try:
-                            live_inode = path.stat().st_ino
+                            stat_info = path.stat()
                         except FileNotFoundError:
                             # Path disappeared — rename happened, fresh
                             # open("a") not yet fired. Outer loop retries.
                             break
-                        if live_inode != current_inode:
-                            break  # rotated — outer loop reopens.
+                        if stat_info.st_ino != current_inode:
+                            break  # inode changed — rotated (ext4/tmpfs).
+                        if stat_info.st_size < await fh.tell():
+                            break  # live file shorter than our position —
+                            # rotated or truncated. Reliable on WSL v9fs
+                            # where NTFS can reuse an inode on rename+
+                            # recreate at the same path.
 
                     if now - last_keepalive >= KEEPALIVE_SECONDS:
                         yield ": keepalive\n\n"
