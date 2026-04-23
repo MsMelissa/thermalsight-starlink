@@ -36,13 +36,13 @@ Operator sees two windows side by side: simulation runtime (Isaac Sim) on the le
 - L7 load balancers (AWS ALB or equivalent)
 - Five Helm charts deployed in order with CRD cross-dependencies
 
-Bringing up this stack from zero is realistically a 25-40 hour first-time effort and does not advance the PID + OODA logic comprising the CMU deliverable's evaluation criteria. v3 therefore adopts OVAS's wire format without adopting OVAS's deployment path — the Day 12+ migration target from spec §8 is a transport swap with zero application-code changes when Kubernetes bring-up becomes in-scope.
+Bringing up this stack from zero is realistically a 25-40 hour first-time effort and does not advance the PID + OODA logic comprising the CMU deliverable's evaluation criteria. v3 therefore adopts OVAS's wire format without adopting OVAS's full Kubernetes deployment path — the Day 8 migration target from spec §8 is a transport swap with zero application-code changes, using the local `nvcr.io/nvidia/omniverse/usd-viewer:109.0.2` container plus the `web-viewer-sample` reference pattern (sidesteps full OVAS Kubernetes bring-up).
 
 **Three verified local-install references inform the Day 7 design:**
 
 1. **`C:\isaacsim\standalone_examples\api\isaacsim.simulation_app\livestream.py`** — NVIDIA's official sample for standalone Python + livestream in Isaac Sim 5.1.0. Uses `omni.services.livestream.nvcf`, not the WebRTC browser client. Confirms: stock 5.1.0 Windows is not wired for browser-WebRTC out of the box. Browser streaming requires either the Isaac Sim WebRTC Streaming Client desktop app (not a browser) or the full OVAS Kubernetes deployment cited above.
 
-2. **`C:\isaacsim\extscache\omni.kit.livestream.messaging-1.1.1\omni\kit\livestream\messaging\scripts\extension.py`** — the messaging extension's full source. API surface: `register_event_type_to_send(name)` + push to `omni.kit.app.get_app().get_message_bus_event_stream()`. Wire format: `{"event_type": str, "payload": dict}`. v3 adopts this wire format verbatim so a future Day 12+ stretch can swap SSE for Kit livestream with zero schema change.
+2. **`C:\isaacsim\extscache\omni.kit.livestream.messaging-1.1.1\omni\kit\livestream\messaging\scripts\extension.py`** — the messaging extension's full source. API surface: `register_event_type_to_send(name)` + push to `omni.kit.app.get_app().get_message_bus_event_stream()`. Wire format: `{"event_type": str, "payload": dict}`. v3 adopts this wire format verbatim so the Day 8 Kit App Streaming migration can swap SSE for Kit livestream with zero schema change.
 
 3. **`test_livestream_messaging.py`** (same extension) — confirms the wire format with a worked example. `{"event_type": "SetColor", "payload": {"diffuse": [0.0, 1.0, 0.0]}}` is the shape. Our events match this shape exactly.
 
@@ -286,7 +286,7 @@ Panels are pure presentational components receiving props. No per-panel state.
   - Response: "The drone enters INVESTIGATE phase, navigates to the hot rack, dwells 15 seconds." (show investigation, WaypointRouter cross-aisle transit)
   - Resolution: "Drone returns to patrol route; anomaly persists so the cycle repeats." (show 2-3 more cycles)
   - Architecture: "The dashboard is a React frontend reading from a FastAPI SSE bridge. Events use NVIDIA's Kit App Streaming wire format, so this will migrate to OVAS without a schema change in a future phase." (15s, terminal showing events.jsonl)
-- **Step 4.3 (1h):** Write `docs/day7-pandora-hybrid.md` — architecture diagram (ASCII), event schema reference, rationale (cite the refs from Appendix A), known limitations, Day 12+ migration path to full Kit App Streaming. Update README with Day 7 status and demo video link.
+- **Step 4.3 (1h):** Write `docs/day7-pandora-hybrid.md` — architecture diagram (ASCII), event schema reference, rationale (cite the refs from Appendix A), known limitations, Day 8 migration path to full Kit App Streaming. Update README with Day 7 status and demo video link. *(V5.1 note: this step is dropped from the minimized Phase 4 scope; the architecture story moved to PROJECT_STARLINK_COMPLETE_V5_1.md and §8 of this spec.)*
 - **Step 4.4 (15m):** Final commit.
 
 **Commit:** `"Day 7 Phase 4: full OODA cycle demo recorded + documentation — Day 7 complete (Pandora-hybrid)"`
@@ -308,21 +308,25 @@ Methods (all exposed via hook, wired Day 8 except where noted):
 - `setTelemetry(latencyMs: number, dispatchAccPct: number)` — Day 8
 - `appendReasoning(line: string)` — Day 8
 
-## 8. Known Limitations & Day 12+ Stretch
+## 8. Known Limitations & Day 8 Kit App Streaming Migration
 
 **What v3 ships:** Local-only. Two windows on one desktop. SSE transport. No authentication (localhost only).
 
-**What v3 does NOT ship:**
-- Bi-directional control (clicking a button in the dashboard does not send commands to Kit). Not needed for CMU deliverable.
-- In-browser 3D viewport. Isaac Sim window provides the viewport natively.
-- Multi-user streaming. Single local operator only.
-- TLS/auth. Localhost only, no network exposure.
+**What v3 does NOT ship (Day 8 absorbs the in-browser viewport; multi-user / TLS / bi-directional control remain Day 12 stretch):**
+- Bi-directional control (clicking a button in the dashboard does not send commands to Kit). Day 12 stretch.
+- In-browser 3D viewport. Isaac Sim window provides the viewport natively in v3 — Day 8 brings the viewport into the React shell via Kit App Streaming.
+- Multi-user streaming. Day 12 stretch.
+- TLS / auth. Day 12 stretch.
 
-**Day 12+ migration to full Kit App Streaming:**
-- Swap `EventEmitter.emit()` to push through `omni.kit.livestream.messaging`'s `register_event_type_to_send()` + message bus dispatch. The wire format is already matching.
-- Replace `event_service.py` with the OVAS Session Manager (Helm chart) — see OVAS Requirements doc cited in §2 for the Kubernetes bring-up checklist.
-- Replace native `EventSource` in the React hook with `@nvidia/ov-web-rtc-react`'s `OVAppStreamer`. Event handler shape matches.
-- **Application code changes: zero.** The `{event_type, payload}` schema flows through both transports.
+**Day 8 migration to full Kit App Streaming:**
+
+The Day 7 v3 architecture pre-committed the `{event_type, payload}` wire format specifically so the upgrade to NVIDIA's canonical Kit App Streaming pattern is a transport swap rather than a schema change. The reference implementation is the [`web-viewer-sample`](https://github.com/NVIDIA-Omniverse/web-viewer-sample) repository, validated at GTC San Jose March 2026 in the lab session "Develop AI-Powered Operational Dashboards for Digital Twin Applications" (instructors Ashley Goldstein and Justine Lin). The web client wires `OVAppStreamer` from `@nvidia/omniverse-webrtc-streaming-library` (v5.17.0, distributed via NVIDIA's private Artifactory rather than public npmjs — the `web-viewer-sample` repo includes the necessary `.npmrc` entry). The streamer is configured with `StreamType.DIRECT` and a `DirectConfig` object inside a `useLocalKit.ts` hook; that config object **must** be `useMemo`-wrapped, since otherwise every React re-render tears down and rebuilds the WebRTC connection.
+
+The render service is a separate Kit container (`nvcr.io/nvidia/omniverse/usd-viewer:109.0.2`, 1.69 GB, NVIDIA Developer Program tier) running alongside Isaac Sim — not Isaac Sim itself. This split is forced by the Isaac Sim 5.1 release: the `omni.services.livestream.webrtc` extension that 4.x exposed for direct in-process browser streaming was removed in 5.1 (GitHub Discussion [`isaac-sim/IsaacSim#413`](https://github.com/isaac-sim/IsaacSim/discussions/413), confirmed by an NVIDIA maintainer). Consequently, Day 8's architecture has Isaac Sim continue to own physics + OODA + sensor sim + event emission, while the USD Viewer container owns the browser-reachable WebRTC viewport. A drone-transform bridge published from Isaac Sim and consumed by the Viewer keeps both processes rendering a synchronized scene from a shared USD stage.
+
+A toolchain note caught during research: `web-viewer-sample` 1.5.2's `engines` field declares Node 18, but `@nvidia/omniverse-webrtc-streaming-library` requires Node 19+ (NVIDIA forum thread [358239](https://forums.developer.nvidia.com/t/358239)). Use Node 20 LTS to satisfy both — the `nvm install --lts` we already run for Vite is sufficient.
+
+**Application code changes downstream of the hook: zero.** `EventEmitter.emit()` swaps to push through `omni.kit.livestream.messaging`'s `register_event_type_to_send()` + message-bus dispatch; the React side swaps `EventSource` for `OVAppStreamer`. Every panel — Drone Status, Spatial Telemetry, Live Temperature, Safety & Hazard Log, Mission Clock, Agent Diagnostics — keeps the same prop shape because the `{event_type, payload}` schema flows unchanged through both transports.
 
 ## 9. What Survives from v2
 
@@ -354,7 +358,7 @@ Every recipe in this spec traces to one of:
 
 4. OVAS Overview — https://docs.omniverse.nvidia.com/ovas/latest/index.html — confirms OVAS is a Kubernetes-driven platform for streaming Kit applications.
 5. OVAS Requirements — https://docs.omniverse.nvidia.com/ovas/latest/deployments/infra/requirements.html — full Kubernetes + node-pool + GPU Operator + load balancer prerequisites cited in §2. Establishes why full OVAS deployment exceeds the 12-hour Day 7 budget.
-6. OVAS Application Streaming API — https://docs.omniverse.nvidia.com/ovas/latest/api-docs/app_streaming-api_1.8.0.html — confirms the production OVAS API uses the same `{event_type, payload}` message structure as the local `omni.kit.livestream.messaging` extension. This is what makes the Day 12+ migration path a transport-only swap.
+6. OVAS Application Streaming API — https://docs.omniverse.nvidia.com/ovas/latest/api-docs/app_streaming-api_1.8.0.html — confirms the production OVAS API uses the same `{event_type, payload}` message structure as the local `omni.kit.livestream.messaging` extension. This is what makes the Day 8 migration path a transport-only swap.
 7. NGC Omniverse Kit App Streaming Collection — https://catalog.ngc.nvidia.com/orgs/nvidia/teams/omniverse/collections/kit-appstreaming-collection — confirms NVIDIA Developer Program access to OVAS containers (Containers: Applications and Profiles Service, AWS NLB Manager, Session Manager, Resource Management Control Plane, USD Viewer; Helm Charts: same five components).
 
 **In-repo (preserved through v2 revert):**

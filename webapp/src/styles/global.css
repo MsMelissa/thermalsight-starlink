@@ -62,7 +62,10 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 12px var(--pad-card);
-  background: var(--color-surface-dark);
+  /* Operator-approved waiver of spec §3 8-color palette: pure black panel
+     backgrounds for screen-capture contrast. SURFACE_DARK token preserved
+     for Hazard Log card backgrounds (still teal — intentional contrast). */
+  background: #000000;
   border-radius: var(--radius-card);
 }
 
@@ -112,7 +115,8 @@ body {
 /* ---------------------------------------------------------------------- */
 
 .panel {
-  background: var(--color-surface-dark);
+  /* Operator-approved waiver of spec §3 palette — see .app-header note. */
+  background: #000000;
   border-radius: var(--radius-card);
   padding: var(--pad-card);
   display: flex;
@@ -330,7 +334,8 @@ body {
 
 .engineering {
   margin-top: var(--gap-card);
-  background: var(--color-surface-dark);
+  /* Operator-approved waiver of spec §3 palette — see .app-header note. */
+  background: #000000;
   border-radius: var(--radius-card);
   padding: var(--pad-card);
 }
