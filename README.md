@@ -58,28 +58,52 @@ See `docs/setup-guide.md` § "Day 4 Asset Setup" for copy instructions.
 
 ## Dashboard (Day 7 — Pandora-hybrid)
 
-Three processes run side-by-side for the operator demo:
+Three processes run side-by-side for the operator demo. Port 8100 is **not** mapped in `docker-compose.yml`, so the FastAPI bridge runs on the **WSL host**, not inside the container. Chrome on Windows reaches `localhost:5173` and `localhost:8100` via WSL localhost forwarding.
+
+### One-time prerequisites
 
 ```bash
-# 1. Isaac Sim launcher (Windows-native, writes results/events.jsonl)
-python.bat C:\starlink_win\scripts\starlink_windows.py
+# WSL — FastAPI stack (user-site, no sudo)
+python3 -m pip install --user -r palantir_integration/requirements.txt
 
-# 2. FastAPI SSE bridge (WSL or Windows — tails events.jsonl)
-pip install -r palantir_integration/requirements.txt
-uvicorn palantir_integration.event_service:app --port 8100
+# WSL — Node via nvm for Vite (WSL-native, not Windows interop)
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
+source ~/.bashrc
+nvm install --lts
+```
 
-# 3. React dashboard (WSL-native Node + Vite)
-cd webapp && npm install && npm run dev
+### Run (three terminals)
+
+```bash
+# Terminal 1 — WSL — FastAPI SSE bridge on :8100
+cd ~/project/starlink
+STARLINK_EVENTS_LOG=/mnt/c/starlink_win/results/events.jsonl \
+  python3 -m uvicorn palantir_integration.event_service:app \
+  --host 0.0.0.0 --port 8100
+
+# Terminal 2 — WSL — React dashboard on :5173
+cd ~/project/starlink/webapp
+export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh"
+npm install              # first run only
+npm run dev
 # → open http://localhost:5173 in Chrome
 ```
 
+```powershell
+# Terminal 3 — Windows PowerShell — Isaac Sim launcher
+cd C:\isaacsim
+.\python.bat C:\starlink_win\scripts\starlink_windows.py --num-steps 5000 --seed 42
+```
+
+Start order doesn't matter: the SSE bridge is rotation-aware (detects rename+recreate on both ext4 and WSL v9fs `/mnt/c/`) and reopens the new file automatically when Isaac Sim launches. `--seed 42` gives a deterministic replay (byte-identical `events.jsonl` across launches) — useful for video recording and gate verification.
+
 Vite dev server binds to `0.0.0.0:5173` for cross-origin reachability from Chrome-on-Windows → WSL. Do not change to localhost-only without also setting up WSL localhost forwarding.
 
-Dashboard surfaces 6 panels (Drone Status, Live Temp, Spatial Telemetry,
-Safety & Hazard Log, Mission Clock, Agent Diagnostics) and consumes the
-`{event_type, payload}` wire format matching NVIDIA's
-`omni.kit.livestream.messaging` — Day 12+ will swap SSE → OVAS with
-zero schema change. See `docs/day7-dashboard-specs-v3.md`.
+### What the dashboard shows
+
+Six panels in Operator View (always expanded): Drone Status, Live Temperature, Spatial Telemetry, Safety & Hazard Log. Engineering Diagnostics is a collapsible `<details>` section containing Mission Clock + Agent Diagnostics.
+
+Events use the `{event_type, payload}` wire format matching NVIDIA's `omni.kit.livestream.messaging` extension — Day 12+ will swap SSE → OVAS (Omniverse Kit App Streaming) with zero schema change. See `docs/day7-dashboard-specs-v3.md` for the full spec and `CLAUDE.md § Dashboard Architecture` for the current component map.
 
 ## Author
 

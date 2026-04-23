@@ -116,7 +116,25 @@
 - OmniGraph publishers: /clock, /drone0/odom, /tf (verified Day 2)
 - Pending publishers (Day 3+): /drone0/camera/image_raw, /drone0/lidar/points, /drone0/imu
 
-## Current State (after Day 5)
+## Dashboard Architecture (Day 7 — Pandora-hybrid)
+- Three-process operator demo: Isaac Sim (Windows) + FastAPI bridge (WSL) + React/Vite dashboard (WSL), Chrome on Windows.
+- **Event producer:** `thermalsight_ooda/event_emitter.py` — EventEmitter appends JSONL with `{event_type, payload}` wire format matching `omni.kit.livestream.messaging-1.1.1`. Rotates existing non-empty file to timestamped backup on Isaac Sim launch.
+- **Hook sites:** `thermalsight_ooda/ooda_backend.py` — OODABackend takes `event_emitter=None` kwarg; emits `thermal_alert` + `agent_diagnostic` + `phase_change` at PATROL→INVESTIGATE, `phase_change` at every `_transition_to()`, `telemetry` at 2 Hz via sim-time delta gate.
+- **Wire format (frozen):** 4 event types — `thermal_alert` (ThermalAlert asdict), `phase_change` (from/to/reason/ooda_cycle_id), `telemetry` (position + hot_rack + current_aisle + phase at 0.5 s cadence), `agent_diagnostic` (state, with Day 8 fields `null` in Phase 2 scaffold).
+- **Bridge:** `palantir_integration/event_service.py` — FastAPI SSE on :8100. `/events/stream` + `/health`. Rotation-aware tail: inode check (ext4/tmpfs) + size-shrink check (WSL v9fs where NTFS reuses inode across rename+recreate at same path). Initial open seeks to EOF; reopen-on-rotation seeks to beginning to replay events written in detection window.
+- **Frontend:** `webapp/` — React 19 + TypeScript (strict) + Vite 8. Single `useEventStream` hook owns all state via `useReducer`, prop-drilled to six panels. CORS allows `localhost:5173`/`127.0.0.1:5173` only. Vite binds `0.0.0.0:5173` for WSL↔Windows reachability.
+- **Panels:** Drone Status, Spatial Telemetry, Live Temperature, Safety & Hazard Log (Operator View, always expanded), Mission Clock, Agent Diagnostics (Engineering Diagnostics, collapsible `<details>` with a green-top-border footer summary).
+- **Palette:** 8 tokens locked in `webapp/src/theme/tokens.ts` and mirrored as CSS custom properties. No other color literals anywhere in the webapp.
+- **Agent Diagnostics** is the autonomous Day 8 Nemotron agent's observation panel — NOT a chat widget. Zero text input / send button / conversational affordance. Read-only surfacing of ReAct-loop state. Phase 2 ships static placeholder; Phase 3 wires `setState` via the `agent_diagnostic` event.
+- **Day 12+ OVAS migration path:** swap `EventEmitter.emit()` to push through `omni.kit.livestream.messaging`'s `register_event_type_to_send()`; swap `event_service.py` for the OVAS Session Manager Helm chart; swap EventSource → `@nvidia/ov-web-rtc-react`. Application-code changes: zero (wire format matches production OVAS API).
+
+## Dashboard Startup (Day 7)
+Three terminals, run in any order after the **Day 6 hardening** (seeded wind RNG, `world.stop()` before `world.reset()`) is on HEAD:
+1. **WSL — FastAPI bridge**: `STARLINK_EVENTS_LOG=/mnt/c/starlink_win/results/events.jsonl python3 -m uvicorn palantir_integration.event_service:app --host 0.0.0.0 --port 8100` (requires `python3 -m pip install --user -r palantir_integration/requirements.txt` on first run — fastapi, uvicorn[standard], aiofiles).
+2. **WSL — Vite**: `cd webapp && export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && npm run dev` (WSL-native Node v20+ via nvm; do NOT use Windows Node via interop on `/mnt/c/`).
+3. **Windows PowerShell — Isaac Sim**: `.\python.bat C:\starlink_win\scripts\starlink_windows.py --num-steps 5000 --seed 42`. Port 8100 is NOT mapped in `docker-compose.yml`; the FastAPI bridge runs on the WSL host, not inside the container. Chrome on Windows reaches `localhost:5173` and `localhost:8100` via WSL localhost forwarding.
+
+## Current State (after Day 7 Phase 2)
 - Data center scene: 12 racks (3 rows × 4) with NVIDIA 42U rack USD assets, 2 PDUs (rotated upright), 2 cable trays, 3 AC stand-ins
 - Scene saved as scenes/datacenter_v1.usda (Docker) and scenes/datacenter_v1_win.usda (Windows)
 - Rack assets scaled 0.01 (cm→m conversion) with correct Row A/B/C rotations for hot/cold aisle layout
@@ -134,10 +152,17 @@
 - OODABackend accepts wind_manager, log_dir parameters; saves flight logs to configurable path
 - Tuned PID gains: Kp=[10,10,22], Kd=[8.5,8.5,15], Ki=[1.5,1.5,5], Kr=[3.5,3.5,3.5], Kw=[0.5,0.5,0.5]
 - OmniGraph ROS 2 publishers: /clock, /drone0/odom, /tf (verified Day 2)
-- Unit tests: 49/49 pass
-- Dual-runtime validation: Docker headless (starlink_standalone.py) + Windows GUI (starlink_windows.py)
+- **Day 6 hardening** (commit `1626ad0`): launcher seeds global `np.random` with `--seed 42` (default) and calls `world.stop()` before `world.reset()`. Verified byte-identical `events.jsonl` across two launches. Eliminates wind-turbulence run-to-run drift.
+- **Day 7 Phase 1 emit stack** (`5e7ee94`): EventEmitter + 4 hook points in OODABackend + FastAPI SSE bridge on :8100. Wire format matches `omni.kit.livestream.messaging`. 5 new tests (4 unit + 1 integration). Ruling-authorized narrow edits to OODABackend (`_update_phase` trigger site + `_transition_to` reason kwarg + `update()` telemetry delta); PID/SO(3)/rotor-mixing untouched.
+- **Day 7 Phase 1 supplement** (`4aab7fd` + `0710d13`): rotation-aware SSE tail. Detects rotation by inode change (ext4) OR size shrink (WSL `/mnt/c/` v9fs, where NTFS reuses inode across rename+recreate). Reopen seeks to beginning so events written in detection window aren't lost. 2 new tests covering both cases.
+- **Day 7 Phase 2 dashboard** (`b4c84fa`): React 19 + TypeScript + Vite 8 under `webapp/`. Six panels, single `useReducer`-driven hook, 8-token palette, Agent Diagnostics as static observation placeholder per v2 contract (NOT a chat widget). 22 source files, ~4.2k LOC.
+- **Test baseline: 90/90 pass** (82 Day 6 baseline + 4 event_emitter unit + 1 OODA integration + 2 rotation-tolerance + 1 v9fs-inode-reuse).
+- Dual-runtime validation: Docker headless (starlink_standalone.py, CI) + Windows GUI (starlink_windows.py, visual + demo).
 - Known issue: drone flies through rack meshes (no collision — deferred to Day 6, see Day 5 Discoveries)
 - Known issue: Row A visual gap narrower than Row B-C gap (rack mesh origin asymmetry, needs Docker bbox probe)
+- Known issue (Day 6/8 hardening list): second INVESTIGATE cycle Z-axis collapse (drone sinks to floor during cross-aisle transit at ~t=70s, emergency RETURN fallback pins it at Z≈0.25 for rest of run). Deterministic under `--seed 42`. Day 6 PID/Z-gain tuning issue, not Phase 2 dashboard.
+- Known issue (Day 6/8 hardening list): PhysX "Physics scenes stepping is not the same" warning still fires once at startup despite `world.stop()` hardening — multi-PhysicsScene condition in the referenced datacenter USD. Does not break the run.
+- Known issue (Day 6/8 hardening list): pre-reset `[OODABackend] PATROL: waypoint 1 →` log line appears before `World reset` message. Harmless logging artifact from physics stepping during `simulation_app.update()` scene-layer calls.
 
 ## Day 5 Discoveries
 
@@ -170,8 +195,9 @@ Three approaches were tried and all failed:
 - Day 3: OODABackend — drone flies under PID control, patrols waypoints, phase skeleton wired
 - Day 4: Data center scene + AC wind disturbance + thermal rack visualization + PUE metrics
 - Day 5: Full stochastic thermal model + MPC optimizer + OODA loop validated (dual-runtime)
-- Day 6: Visual validation + multi-aisle PhysX (bbox-measured geometry, aisle-aware routing, PhysX collision, fault-tolerant fallback, 77 tests passing)
+- Day 6: Visual validation + multi-aisle PhysX (bbox-measured geometry, aisle-aware routing, PhysX collision, fault-tolerant fallback, 82 tests passing)
 - Day 7 v2 (2026-04-20): **aborted** after four Kit 107.3 quirks (see `docs/day7-retrospective.md`). Reverted to Day 6 baseline; `thermalsight_ooda/alerts.py` (ThermalAlert dataclass) preserved. Pivoting to NVIDIA GTC 2026 Pandora architecture — React + TypeScript frontend + WebRTC video/data channels — for v3.
+- Day 7 v3 (2026-04-22): **Phase 1** (event emitter + FastAPI SSE bridge — `5e7ee94`) → **Day 6 hardening** (seeded wind RNG + `world.stop()` for deterministic replay — `1626ad0`) → **Phase 1 supplement** (rotation-aware tail, inode+size-shrink detection for ext4 and WSL v9fs — `4aab7fd`, `0710d13`) → **Phase 2** (React + TypeScript dashboard, 6 panels consuming live SSE — `b4c84fa`). Operator gate green on Windows with full OODA cycle rendered live in Chrome. Phase 3 (Agent Diagnostics event wiring + UX polish) and Phase 4 (smoke test + demo recording + `docs/day7-pandora-hybrid.md`) pending.
 
 ## Key Reference Links
 - Isaac Sim 5.1 docs: https://docs.isaacsim.omniverse.nvidia.com/5.1.0/
