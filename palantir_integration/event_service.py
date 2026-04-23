@@ -37,6 +37,7 @@ DEFAULT_EVENTS_LOG = "/mnt/c/starlink_win/results/events.jsonl"
 EVENTS_LOG_PATH = Path(os.getenv("STARLINK_EVENTS_LOG", DEFAULT_EVENTS_LOG))
 KEEPALIVE_SECONDS = 15.0
 POLL_INTERVAL_SECONDS = 0.1
+ROTATE_CHECK_INTERVAL_SECONDS = 1.0
 
 app = FastAPI(title="Starlink Event Bridge (Pandora-hybrid)")
 
@@ -65,28 +66,79 @@ async def health() -> dict:
 async def _tail_events(path: Path):
     """Yield each newly-appended line from ``path`` as an SSE ``data:`` frame.
 
-    Starts from end-of-file at connect time (no replay). If the file does
-    not exist yet, waits for it. Sends a ``: keepalive`` comment frame
-    every KEEPALIVE_SECONDS to prevent EventSource idle-disconnects.
+    Rotation-aware: ``thermalsight_ooda.event_emitter.EventEmitter`` renames
+    ``events.jsonl`` aside (timestamped backup) at every Isaac Sim launch
+    then re-creates the path fresh. A naive single-open tail would follow
+    the renamed inode and miss every live event. This implementation
+    periodically re-stats the path and, on inode change, closes the
+    current fd and reopens from the beginning of the new inode so events
+    written between rotation and detection are not lost.
+
+    Semantics:
+      - First open seeks to EOF so fresh subscribers do not replay history.
+      - Reopen after rotation seeks to the new file's beginning (replays
+        whatever Isaac Sim wrote in the ~1 s detection window, then tails).
+      - Keepalive timer persists across reopens so EventSource clients
+        don't see idle disconnect windows during a rotation.
+
+    Sends a ``: keepalive`` comment frame every KEEPALIVE_SECONDS to prevent
+    EventSource idle-disconnects.
     """
     while not path.exists():
         await asyncio.sleep(POLL_INTERVAL_SECONDS)
 
+    first_open = True
     last_keepalive = time.monotonic()
-    async with aiofiles.open(path, mode="r", encoding="utf-8") as fh:
-        await fh.seek(0, os.SEEK_END)
-        while True:
-            line = await fh.readline()
-            if line:
-                line = line.rstrip("\n")
-                if line:
-                    yield f"data: {line}\n\n"
-                continue
-            now = time.monotonic()
-            if now - last_keepalive >= KEEPALIVE_SECONDS:
-                yield ": keepalive\n\n"
-                last_keepalive = now
+
+    while True:
+        try:
+            current_inode = path.stat().st_ino
+        except FileNotFoundError:
+            # Brief race window between EventEmitter's rename() and open("a").
             await asyncio.sleep(POLL_INTERVAL_SECONDS)
+            continue
+
+        try:
+            async with aiofiles.open(path, mode="r", encoding="utf-8") as fh:
+                if first_open:
+                    await fh.seek(0, os.SEEK_END)
+                    first_open = False
+                # On reopen after rotation, stay at offset 0 so we replay
+                # the new file from the start.
+
+                last_rotation_check = time.monotonic()
+
+                while True:
+                    line = await fh.readline()
+                    if line:
+                        line = line.rstrip("\n")
+                        if line:
+                            yield f"data: {line}\n\n"
+                        continue
+
+                    now = time.monotonic()
+
+                    # Rotation check at ~1 Hz — cheap stat, not per-poll.
+                    if now - last_rotation_check >= ROTATE_CHECK_INTERVAL_SECONDS:
+                        last_rotation_check = now
+                        try:
+                            live_inode = path.stat().st_ino
+                        except FileNotFoundError:
+                            # Path disappeared — rename happened, fresh
+                            # open("a") not yet fired. Outer loop retries.
+                            break
+                        if live_inode != current_inode:
+                            break  # rotated — outer loop reopens.
+
+                    if now - last_keepalive >= KEEPALIVE_SECONDS:
+                        yield ": keepalive\n\n"
+                        last_keepalive = now
+
+                    await asyncio.sleep(POLL_INTERVAL_SECONDS)
+        except FileNotFoundError:
+            # Race: file was renamed between stat() and open(). Retry.
+            await asyncio.sleep(POLL_INTERVAL_SECONDS)
+            continue
 
 
 @app.get("/events/stream")
