@@ -49,3 +49,7 @@ assets/
 *.pem
 *.key
 starlink/
+
+# Webapp (Day 7 Pandora-hybrid dashboard)
+webapp/node_modules/
+webapp/dist/

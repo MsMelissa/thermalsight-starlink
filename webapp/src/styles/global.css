@@ -1,0 +1,374 @@
+/*
+ * Global stylesheet — 8-token palette bound to CSS custom properties.
+ * Token values mirror src/theme/tokens.ts (spec §3).
+ */
+
+:root {
+  --color-strategic-deep: #002f3d;
+  --color-rigor-gray: #727171;
+  --color-nvidia-green: #76b900;
+  --color-amber: #e8a317;
+  --color-slate: #1d6f85;
+  --color-critical-red: #c8102e;
+  --color-surface-dark: #0e4555;
+  --color-text-light: #f2f2f2;
+
+  --radius-card: 4px;
+  --gap-card: 16px;
+  --pad-card: 16px;
+
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--color-strategic-deep);
+  color: var(--color-text-light);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Layout                                                                  */
+/* ---------------------------------------------------------------------- */
+
+.app-shell {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  padding: var(--gap-card);
+  gap: var(--gap-card);
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px var(--pad-card);
+  background: var(--color-surface-dark);
+  border-radius: var(--radius-card);
+}
+
+.app-title {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+/* Operator View — 4 columns at ≥1440px, 2x2 at 1280-1439px, stacked below */
+.operator-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: auto auto;
+  gap: var(--gap-card);
+}
+
+.operator-grid .panel--wide {
+  grid-column: 1 / -1;
+}
+
+/* Engineering Diagnostics — 2 cols at ≥1440px, 1 col below 1440px */
+.engineering-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--gap-card);
+  padding-top: var(--gap-card);
+}
+
+@media (max-width: 1439px) {
+  .operator-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .engineering-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1279px) {
+  .operator-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------------------------------------------------------------------- */
+/* Panels                                                                  */
+/* ---------------------------------------------------------------------- */
+
+.panel {
+  background: var(--color-surface-dark);
+  border-radius: var(--radius-card);
+  padding: var(--pad-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 120px;
+}
+
+.panel-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--color-rigor-gray);
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Connection pill                                                         */
+/* ---------------------------------------------------------------------- */
+
+.connection-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.connection-pill__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Panel: Drone Status                                                     */
+/* ---------------------------------------------------------------------- */
+
+.status-pill {
+  align-self: flex-start;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: 0.5px;
+}
+
+.status-pill--small {
+  align-self: flex-start;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.panel-subtext {
+  color: var(--color-rigor-gray);
+  font-size: 12px;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Panel: Live Temperature                                                 */
+/* ---------------------------------------------------------------------- */
+
+.live-temp__value {
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-temp__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.ambient-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--color-rigor-gray);
+  font-size: 12px;
+  border-top: 1px solid rgba(114, 113, 113, 0.25);
+  padding-top: 8px;
+}
+
+.ambient-row__boost {
+  color: var(--color-amber);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Panel: Spatial Telemetry                                                */
+/* ---------------------------------------------------------------------- */
+
+.aisle-label {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.aisle-label--transit {
+  color: var(--color-rigor-gray);
+}
+
+.xyz-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 10px;
+  font-size: 12px;
+  color: var(--color-rigor-gray);
+  font-variant-numeric: tabular-nums;
+}
+
+.xyz-row dt {
+  font-weight: 600;
+}
+
+.xyz-row dd {
+  margin: 0;
+  color: var(--color-text-light);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Panel: Safety & Hazard Log                                              */
+/* ---------------------------------------------------------------------- */
+
+.hazard-log {
+  overflow-y: auto;
+  max-height: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.hazard-log__empty {
+  color: var(--color-rigor-gray);
+  font-style: italic;
+  padding: 12px 0;
+}
+
+.hazard-card {
+  position: relative;
+  background: var(--color-surface-dark);
+  border-left: 4px solid var(--color-rigor-gray);
+  border-radius: 3px;
+  padding: 10px 12px 10px 14px;
+  display: grid;
+  gap: 4px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+.hazard-card--critical {
+  border-left-color: var(--color-critical-red);
+  background: linear-gradient(
+    to right,
+    rgba(200, 16, 46, 0.08),
+    rgba(14, 69, 85, 1) 40%
+  );
+}
+
+.hazard-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.hazard-card__rack {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.hazard-card__mid {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.hazard-card__temp {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hazard-card__location {
+  color: var(--color-slate);
+  font-size: 12px;
+}
+
+.hazard-card__bottom {
+  display: flex;
+  justify-content: space-between;
+  color: var(--color-rigor-gray);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Engineering Diagnostics — collapsible section with footer summary       */
+/* ---------------------------------------------------------------------- */
+
+.engineering {
+  margin-top: var(--gap-card);
+  background: var(--color-surface-dark);
+  border-radius: var(--radius-card);
+  padding: var(--pad-card);
+}
+
+.engineering > summary {
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--color-rigor-gray);
+  list-style: none;
+  user-select: none;
+}
+
+.engineering > summary::-webkit-details-marker {
+  display: none;
+}
+
+.engineering > summary::before {
+  content: '▸ ';
+  display: inline-block;
+  transition: transform 150ms;
+}
+
+.engineering[open] > summary::before {
+  content: '▾ ';
+}
+
+.engineering .engineering-grid {
+  padding-top: var(--gap-card);
+}
+
+.engineering__summary {
+  margin-top: var(--gap-card);
+  padding-top: 10px;
+  border-top: 1px solid var(--color-nvidia-green);
+  font-size: 12px;
+  color: var(--color-rigor-gray);
+  font-variant-numeric: tabular-nums;
+}
