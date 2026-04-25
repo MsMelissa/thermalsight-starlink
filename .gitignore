@@ -53,3 +53,8 @@ starlink/
 # Webapp (Day 7 Pandora-hybrid dashboard)
 webapp/node_modules/
 webapp/dist/
+webapp/.vite/
+
+# Day 7 closeout: run-time event-stream artifacts
+results/events*.jsonl
+*.bak
