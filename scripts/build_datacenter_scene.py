@@ -201,7 +201,7 @@ def main():
     y_max_rack = y_positions[-1] + rack_width / 2
     ac_y_offset = 0.3  # AC units just beyond last rack
 
-    print(f"\n[BuildScene] Computed layout (all in meters):")
+    print("\n[BuildScene] Computed layout (all in meters):")
     print(
         f"  Row A X={row_a_x:.3f} (rot=180°), Row B X={row_b_x:.3f} (rot=0°), Row C X={row_c_x:.3f} (rot=180°)"
     )
@@ -219,7 +219,7 @@ def main():
     # ==================================================================
     # Step 3: Place 12 server racks
     # ==================================================================
-    print(f"\n[BuildScene] Placing 12 server racks")
+    print("\n[BuildScene] Placing 12 server racks")
 
     rack_configs = []
 
@@ -299,7 +299,7 @@ def main():
     # ==================================================================
     # Step 4: PDUs at row ends, standing on ground
     # ==================================================================
-    print(f"\n[BuildScene] Placing PDUs at row ends")
+    print("\n[BuildScene] Placing PDUs at row ends")
     UsdGeom.Xform.Define(stage, "/World/DataCenter/PDUs")
 
     pdu_y_pos = y_max_rack + rack_width / 2 + 0.2  # just beyond last rack
@@ -339,7 +339,7 @@ def main():
     # ==================================================================
     # Step 6: AC unit stand-ins at hot aisle ends, on ground
     # ==================================================================
-    print(f"\n[BuildScene] Placing AC unit stand-ins")
+    print("\n[BuildScene] Placing AC unit stand-ins")
     UsdGeom.Xform.Define(stage, "/World/DataCenter/AC_Units")
 
     ac_mat_path = "/World/Looks/AC_Metal"
@@ -483,7 +483,7 @@ def main():
     # Summary
     # ==================================================================
     print(f"\n{'=' * 60}")
-    print(f"[BuildScene] SUMMARY")
+    print("[BuildScene] SUMMARY")
     print(f"{'=' * 60}")
     print(
         f"  Asset metersPerUnit: {asset_meters_per_unit} ({'centimeters' if asset_meters_per_unit < 0.1 else 'meters'})"

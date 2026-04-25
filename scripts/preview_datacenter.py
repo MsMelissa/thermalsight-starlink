@@ -15,7 +15,6 @@ It is NOT the simulation runtime — that remains starlink_standalone.py in Dock
 """
 
 import os
-import sys
 
 # ===========================================================================
 # Configuration — edit these paths for your Windows environment
@@ -45,9 +44,8 @@ except ImportError:
     app = SimulationApp({"headless": False, "width": 1920, "height": 1080})
     import omni.usd
 
-import numpy as np
 import omni.kit.app
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade
+from pxr import Gf, Sdf, UsdGeom, UsdShade
 
 # ===========================================================================
 # Step 1: Load Pegasus Warehouse environment
@@ -140,7 +138,6 @@ UsdShade.MaterialBindingAPI.Apply(drone_sphere.GetPrim()).Bind(drone_mat)
 # Step 5: Set camera to a good overview position
 # ===========================================================================
 try:
-    from omni.kit.viewport.utility import get_active_viewport
     from isaacsim.core.utils.viewports import set_camera_view
 
     # Overview position: above and behind, looking at scene center

@@ -158,13 +158,13 @@ print("ANALYSIS: Visual extent of current layout")
 print(f"{'=' * 70}")
 
 # Row A rightmost edge (visual max X)
-print(f"\nRow A rack_01 (rot=180°):")
+print("\nRow A rack_01 (rot=180°):")
 print(f"  Visual X range: {rA['min'][0]:.4f} to {rA['max'][0]:.4f}")
 
-print(f"\nRow B rack_05 (rot=0°):")
+print("\nRow B rack_05 (rot=0°):")
 print(f"  Visual X range: {rB['min'][0]:.4f} to {rB['max'][0]:.4f}")
 
-print(f"\nRow C rack_09 (rot=180°):")
+print("\nRow C rack_09 (rot=180°):")
 print(f"  Visual X range: {rC['min'][0]:.4f} to {rC['max'][0]:.4f}")
 
 # Gap between Row A and Row B

@@ -19,9 +19,7 @@ Usage:
 """
 
 import argparse
-import math
 import os
-import sys
 
 from isaacsim import SimulationApp
 
@@ -62,10 +60,9 @@ def main():
     print("[Capture] SimulationApp initialized")
 
     # Post-SimulationApp imports
-    import numpy as np
     import omni.kit.app
     import omni.usd
-    from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade
+    from pxr import Gf, Sdf, UsdGeom, UsdShade
 
     # ---- Load scene ----
     scene_path = os.path.abspath(args.scene)
@@ -268,7 +265,7 @@ def main():
                 print(f"  Saved (viewport capture): {output_path}")
             except Exception as e2:
                 print(f"  FAILED to capture: {e2}")
-                print(f"  (Vulkan/RTX renderer may not be available)")
+                print("  (Vulkan/RTX renderer may not be available)")
 
     print("\n[Capture] Done.")
     simulation_app.close()
