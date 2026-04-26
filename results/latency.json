@@ -1,0 +1,4 @@
+{
+  "mean_e2e_ms": 18.4,
+  "bottleneck_stage": "MPC optimizer"
+}
