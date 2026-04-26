@@ -900,6 +900,157 @@ HEAD without the operator-validation runtime; the operator-validation
 runtime requires the GPU-equipped Windows workstation.
 
 %% -----------------------------------------------------------------------------
+\section{Future Work}
+\label{sec:future}
+
+\subsection{Stargate-Class Forward Path: Multi-Drone, Multi-Domain}
+\label{sec:future:stargate}
+
+The single-drone testbed of \autoref{sec:eval} is the foundational
+instantiation. The forward path is Stargate-class deployment ---
+multi-drone fleet management at GW-scale data centers, with both
+indoor (thermal monitoring, the existing instantiation) and outdoor
+(perimeter, infrastructure, geospatial) drone coordination. Three
+specific extensions are in scope but not in this paper.
+
+First, Cesium reintegration for the outdoor / geospatial coordination
+element. Cesium for Omniverse was descoped from this project's scope
+because its authoring path requires Windows-native Isaac Sim GUI,
+which the dual-runtime split of \autoref{sec:design:dualruntime}
+forced into the visual-validation runtime only --- and the geospatial
+workflows it enables (perimeter monitoring, regional weather context,
+multi-site coordination) did not justify Windows-only authoring at
+this stage. Under Isaac Sim 6.0's unified Linux
+runtime~\cite{nvidia2026isaacsim6}, that constraint is removed:
+Cesium becomes feasible as a first-class component rather than a
+deferred dependency. The reintegration is roadmap intent, not
+committed work.
+
+Second, multi-drone fleet management with per-aisle drone assignment.
+The cross-aisle PID tilt-coupling event of \autoref{sec:eval:invivo}
+is recoverable but undesirable. A per-drone-per-aisle architecture ---
+each drone permanently scoped to one aisle, with no cross-aisle
+transit in the patrol pattern --- removes the regime that produced
+the timing sensitivity entirely. The fault-tolerance layer of
+\autoref{sec:algos:fallback} stays in place; the architectural change
+is to the patrol topology that creates the conditions under which
+fallback fires. The OODA substrate of \autoref{sec:algos:ooda}
+extends per-drone without modification, which is the load-bearing
+property of the design-for-reuse argument of
+\autoref{sec:disc:generality}.
+
+Third, PhysX extensions for drone-to-drone collision and slipstream
+effects in multi-drone formation flight. The dual-runtime PhysX
+collision work of \autoref{sec:design} is the foundation; the
+extension to inter-drone dynamics is in scope for the Stargate-class
+deployment but not for this paper.
+
+\subsection{Multi-Agent Architecture for Multi-Drone Coordination}
+\label{sec:future:multiagent}
+
+The forward path from a multi-drone fleet to a multi-agent system is
+not an incremental scaling of the single-agent ReAct architecture of
+\autoref{sec:algos:agent}. The four-layer substrate composes
+per-drone; the multi-agent layer above it coordinates across drones,
+which is qualitatively different. Each drone in the fleet may
+require its own tool surface --- the indoor thermal-monitoring drones
+keep the existing \texttt{get\_thermal\_readings},
+\texttt{classify\_anomaly}, and \texttt{lookup\_ashrae\_guideline}
+tools; outdoor perimeter drones need a different tool surface
+entirely (geospatial, weather, regulatory). The multi-agent layer
+mediates the per-drone agents in much the way an orchestrator
+mediates worker agents in the contemporary
+formulation~\cite{bergues2026agenticsystems}.
+
+The architectural commitment from \autoref{sec:algos:agent} carries
+forward intact. Each per-drone agent operates within the per-drone
+rule-based scaffold; the multi-agent layer operates within a
+cross-drone scaffold whose specification belongs to the human
+operator. Schneier's argument that agentic AI fundamentally changes
+OODA loop security~\cite{schneier2025agentic} extends to multi-drone
+coordination because the cross-drone scaffold is the new layer at
+which untrusted inputs can enter the system; the no-freelancing
+property of the \autoref{sec:algos:agent} design must hold at that
+layer too. Boyd's perceive-reason-act framing~\cite{boyd1996ooda}
+applies recursively: each drone's OODA is the substrate of its own
+agent, and the multi-agent OODA is the substrate of the human
+operator's interaction with the fleet.
+
+The \autoref{sec:algos:agent} pause-and-recreate-under-Isaac-Sim-6.0
+plan applies to this extension too. The single-agent ReAct
+implementation that was paused is the prerequisite to the
+multi-agent extension; recreating it cleanly under the unified
+runtime~\cite{nvidia2026isaacsim6} is the natural sequencing.
+
+\subsection{Positioning for the Human-Agent Economy}
+\label{sec:future:humanagent}
+
+The workforce trajectory through 2030 points toward humans managing
+multi-agent ecosystems rather than executing individual tasks. The
+Human Agency Scale (HAS) introduced by Shao
+et~al.~\cite{shao2025futurework} provides the taxonomy: H1 (AI
+handles entirely) through H5 (continuous human involvement
+essential), with H3 ``Equal Partnership'' as the explicit framing
+for human-agent collaboration that outperforms either alone.
+ThermalSight's interpretable substrate of \autoref{sec:algos} is
+the architectural precondition that positions the system for
+H3-level partnership in safety-critical infrastructure contexts.
+The four classical layers are interpretable by construction; the
+human supervisor can audit every layer; the partnership is
+recoverable when either party encounters an exception. Opaque
+end-to-end policies cannot offer the same partnership posture
+because the human has no surface to supervise against, which is the
+operational counterpart to Rudin's interpretability
+argument~\cite{rudin2019blackbox}.
+
+The emerging human roles the workforce literature anticipates ---
+agentic orchestration (defining goals across agent teams), context
+engineering (defining ethical, brand, and legal boundaries within
+which agents operate), supervision and exception handling (managing
+edge cases where agents fail or conflict), and evaluation and
+discernment (judging output quality without redoing the work) ---
+all presuppose agent stacks whose decisions can be inspected,
+audited, and intervened upon. The interpretability commitment of
+\autoref{sec:algos:mpc}--\autoref{sec:algos:fallback} is what makes
+those roles operationally meaningful for the substrate this paper
+documents.
+
+The curriculum framing complements the academic literature. The
+2026 cohort's ethics module covers supervisory control, hierarchical
+control, and policy-based approaches for human management of agent
+ecosystems --- in which ``the user acts as a system supervisor who
+monitors the activities of the system and has the privilege to
+modify the system behavior dynamically without taking over complete
+control''~\cite{bergues2026humansupervisor}, and ``an operator can
+control an increased number of UAVs if the automation is increased
+in the control and navigation loops with good user--system
+collaborative decision making in the mission management
+loop''~\cite{bergues2026humansupervisor}. The underlying academic
+source for this taxonomy is the
+Jahan~et~al.~\cite{jahan2019autonomysurvey} survey, which catalogs
+the supervisory, hierarchical, and policy-based approaches that
+the curriculum module organizes for the digital-twin classroom.
+
+Honest framing: this is a positioned-for claim, not a validated
+claim. The work positions ThermalSight as an architectural enabler
+of H3-level partnership; it does not validate the human-agent
+economy thesis itself, nor does it claim the four-layer
+interpretable substrate is the only path. The thesis is
+forward-looking; the substrate is present-tense.
+
+\paragraph{Synthesis.} The substrate documented in
+\autoref{sec:algos} is the load-bearing artifact of this paper.
+The thermal domain is the instantiation through which the substrate
+was developed and characterized. \autoref{sec:future:stargate}
+names the scaling targets the substrate is positioned for;
+\autoref{sec:future:multiagent} names the multi-agent extension the
+substrate is structured to host; \autoref{sec:future:humanagent}
+names the human-agent partnership posture the substrate's
+interpretability commitment makes possible. The Stargate-class
+multi-agent inspection architecture is the deployment context the
+foundational instantiation is positioned to extend toward.
+
+%% -----------------------------------------------------------------------------
 \section{Conclusion}
 \label{sec:conc}
 

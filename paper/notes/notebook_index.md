@@ -18,6 +18,7 @@ Format: `Title` (source_count) — `notebook_id`
 - `cmu_wk11_middleware` (13) — `d7c6fe04-1358-4c34-99da-d3ab2362c707`
 - `cmu_wk12_Agentic AI` (11) — `ba5419ae-43b0-418a-92de-463f3507309e`
 - `cmu_wk_13 Ethics` (9) — `12303234-fc96-4f7a-a683-d2936500c13c`
+- `cmu_wk15_future work` (24) — `fa059bbd-4181-4f4d-96f2-ffe7ee30bad1` *(added 2026-04-26 to address §7.3 future-of-work / human-agent economy citation gap)*
 
 ## CMU 12-831 weekly modules — semester 1 / 2025 cohort (`cmu wk#` space prefix or `wk#` no prefix — **OLD, DO NOT USE for course-material citations**)
 
