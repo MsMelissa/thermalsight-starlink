@@ -34,12 +34,32 @@
 \begin{document}
 
 \begin{abstract}
-% TODO: Write 150-250 word abstract.
-% Typical structure: problem (1-2 sentences), approach (2-3), key results (2-3),
-% impact statement (1).
-This paper presents ThermalSight, a system for autonomous thermal anomaly detection in data centers.
-We evaluate the system on 12 experimental scenarios and
-demonstrate 87\% recall at 2\% false-positive rate.
+This paper presents ThermalSight, a systems-level architecture for data
+center digital twins organized in three levels. Level 1 (Physics-Grounded
+Foundation) provides a Stargate-class data center floor with ego-centric
+visual sensors and multi-fidelity stochastic modeling. Level 2 (Decision
+Intelligence) implements an OODA Loop integrating four decision-making
+algorithms: an MPC optimizer, an aisle-aware path planner, a rule-based
+OODA state machine, and a fault-tolerant re-planner. Level 3
+(Interoperability and Integration) provides a FastAPI Server-Sent Events
+bridge with a wire format matching NVIDIA's Omniverse Visualization and
+Streaming schema. The single-drone implementation maintains thermal
+anomaly detection under non-deterministic rendering-induced timing
+variance arising from physics-stepping under GPU-contended rendering
+loads. Three contributions are empirically grounded by a dual-runtime
+evaluation: a measurement-driven geometry correction (a UsdGeom bbox
+probe revealed a 0.7211\,m rack-origin offset, yielding equal 1.0\,m
+aisles and twelve PhysX collision boxes at measured visual centers);
+aisle-aware routing with segment-AABB clearance and exit-node
+enforcement; and in-vivo operational validation of fault-tolerance, in
+which the re-planner activated and recovered successfully under
+non-deterministic GPU-contended timing variance during a Windows
+visual-validation run while the headless Docker run verified all gate
+criteria across 10{,}000 deterministic steps with zero fallback
+activations. The four interpretable decision-making algorithms position
+the architecture for H3-level human-agent partnership in safety-critical
+infrastructure as the Stargate-class multi-drone forward path is
+realized.
 \end{abstract}
 
 \ccsdesc[500]{Computer systems organization~Embedded systems}
