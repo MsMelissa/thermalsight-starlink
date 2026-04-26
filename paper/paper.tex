@@ -316,6 +316,24 @@ in~\cite{astrom2008feedback}, not by the curriculum, and matches the
 checks. \autoref{fig:scene} shows the data-center scene from which these
 sensor streams are sampled.
 
+Beyond the kinematic state stream, the simulator also injects a physical
+disturbance the sensor pipeline must observe and the controller must
+reject: an aisle-aware wind field from three AC-unit zones at the hot-aisle
+ends. Each zone applies a directional force to the drone's rigid body
+through Pegasus's \texttt{vehicle.apply\_force} interface, with magnitude
+\[
+\mathbf{F}_{\text{wind}}(\mathbf{p}) = \max\!\left(0,\; 1 - \frac{\|\mathbf{p} - \mathbf{p}_{\text{zone}}\|}{r}\right) F_{\max}\,\hat{\mathbf{d}} + \boldsymbol{\eta},
+\]
+where \(\mathbf{p}_{\text{zone}}\) and \(\hat{\mathbf{d}}\) are the zone
+position and direction from \texttt{config/rack\_layout.yaml},
+\(r = 3.0\)\,m is the cone radius with linear falloff,
+\(F_{\max} = 6.0\)\,N is the peak force, and
+\(\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, \sigma^2 \mathbf{I})\)
+with \(\sigma = 0.3\) is the per-step Gaussian turbulence component. The
+three-zone summed field is what the PID controller must reject to hold its
+patrol trajectory; the seeded RNG that draws \(\boldsymbol{\eta}\) is what
+makes the disturbance reproducible across runs (\autoref{sec:eval:headless}).
+
 \subsection{Middleware: FastAPI {SSE} Bridge with a Strict \{event\_type, payload\} Wire Format}
 \label{sec:design:middleware}
 
@@ -351,6 +369,32 @@ extension, the production NVIDIA Omniverse Visualization and Streaming
 (OVAS) message format. Inheriting the production schema is the single
 design choice that makes an eventual migration from SSE to Kit-based
 WebRTC a transport-only swap with zero application-layer changes.
+\autoref{fig:dashboard} shows the operator dashboard during a live
+INVESTIGATE phase, with the Spatial Telemetry, Live Temperature, and
+Safety \& Hazard Log panels all sourced from the same SSE stream.
+
+\begin{figure*}
+  \includegraphics[width=\textwidth]{figures/dashboard_screenshot.png}
+  \caption{ThermalSight operational dashboard during a thermal anomaly
+    investigation. The drone has transitioned from PATROL (``Routine
+    Scan'') to INVESTIGATE (``Checking Hotspot'') after rack\_11
+    exceeded the 85\,\textdegree{}C threshold. The Spatial Telemetry
+    panel shows the drone in Aisle~1 at coordinates
+    (1.03, $-1.55$, 1.52)\,m. The Safety \& Hazard Log shows a CRITICAL
+    alert for rack\_11 at 86.1\,\textdegree{}C, $t=37.5$\,s, Cycle~1.
+    Live ambient temperature 101.0\,\textdegree{}F triggered the
+    1.3$\times$ cooling boost. Bottom: Isaac Sim 5.1.0 viewport showing
+    the drone investigating between racks under the chilled water supply
+    manifolds.}
+  \Description{Three-panel operator dashboard above an Isaac Sim
+    viewport. Top left: Drone Status panel showing ``Checking Hotspot''
+    phase. Top center: Spatial Telemetry with aisle and coordinates. Top
+    right: Live Temperature graph for rack\_11 crossing the 85 C red
+    threshold. Middle: scrolling Safety \& Hazard Log with a CRITICAL
+    alert card. Bottom: rendered viewport of the drone in the
+    data-center scene.}
+  \label{fig:dashboard}
+\end{figure*}
 
 %% -----------------------------------------------------------------------------
 \section{Decision Algorithms}
@@ -382,25 +426,42 @@ decision-making algorithms via tool-calls without breaking the property.
 \subsection{Classical AI Layer 1: Model-Predictive Control}
 \label{sec:algos:mpc}
 
-The thermal layer of the OODA loop is a discrete-time MPC that minimizes
-the cost \(J_{\text{MPC}} = \sum_t (T_t - T_{\text{set}})^2 + R\,(\Delta q_t)^2\)
-subject to the rack thermal model and the cooling-actuator constraints,
-where \(T_{\text{set}} = 85^\circ\)C is the rack-temperature anomaly
-threshold and the second term penalizes large changes in the cooling rate
-\(q_t\)~\cite{borrelli2017predictive,rosolia2017lmpc,bergues2026mpcbuildings}.
-The optimization is solved on each INVESTIGATE-phase entry by
-\texttt{scipy.optimize.minimize}. The curriculum's MPC literature points
-toward industrial solvers --- IPOPT, CasADi, CPLEX, Gurobi,
-MOSEK~\cite{bergues2026mpcbuildings} --- and those are the right choices
-for building-scale MPC where prediction horizons span
-5--48~hours~\cite{bergues2026mpcbuildings}. Our problem is two orders of
-magnitude smaller along both axes: a single rack and a horizon measured in
-OODA cycles rather than hours. \texttt{scipy} clears this scale
-comfortably and removes a heavyweight solver from the dependency
-footprint, which matters more for us than the throughput a Gurobi-class
-solver would offer. The bang-bang thermostat baseline that MPC supersedes
---- turning cooling on below \(T_{\text{set}}\) and off
-above~\cite{bergues2026predictbehavior} --- is the closest no-MPC
+The thermal layer of the OODA loop is the planned full Model-Predictive
+Controller, formulated as a constrained finite-horizon optimal control
+problem~\cite{borrelli2017predictive,rosolia2017lmpc,bergues2026mpcbuildings}:
+\begin{equation}
+\min_{\mathbf{u}} \sum_{k=0}^{N-1} \left[ \|T_k - T_{\text{target}}\|^2_Q + \|u_k\|^2_R \right]
+\end{equation}
+subject to thermal dynamics \(T_{k+1} = f(T_k, u_k)\) and actuator
+constraints, where \(\mathbf{u}\) represents cooling setpoint adjustments
+across AC zones over a finite prediction horizon \(N\). The planned
+solver is \texttt{scipy.optimize.minimize} with SLSQP. The curriculum's
+MPC literature points toward industrial solvers --- IPOPT, CasADi, CPLEX,
+Gurobi, MOSEK~\cite{bergues2026mpcbuildings} --- and those are the right
+choices for building-scale MPC where prediction horizons span
+5--48~hours~\cite{bergues2026mpcbuildings}; our problem is two orders of
+magnitude smaller along both axes (a single rack, a horizon measured in
+OODA cycles) and \texttt{scipy} clears this scale comfortably while
+removing a heavyweight solver from the dependency footprint.
+
+The current implementation uses an analytical proportional fallback as a
+Day-5 proxy for the full prediction-horizon MPC. The fallback minimizes
+the simpler per-rack cost
+\(J = (T - T_{\text{target}})^2 + 0.1\,(\beta - 1)^2\) with
+\(T_{\text{target}} = 75^\circ\)C and a closed-form cooling boost
+\(\beta = 1 + \min(\frac{T - T_{\text{target}}}{30}, \beta_{\max} - 1)\)
+clamped to \([1.0, 2.0]\), with a 1.3$\times$ multiplier under
+ambient-extreme-heat conditions (exterior temperature
+\(>100^\circ\)F). The full SLSQP-based MPC with prediction horizon, hard
+actuator constraints, and multi-rack coordination is scaffolded but
+commented out in \texttt{thermalsight\_ooda/mpc\_optimizer.py} pending
+Day~6 completion of the constraint-formulation work. The interpretability
+commitment of \autoref{sec:algos} holds at both forms: the analytical
+fallback's cost function is explicit and inspectable, the planned full
+MPC's specification is explicit and inspectable, and the gap between them
+is named here rather than hidden. The bang-bang thermostat baseline that
+both forms supersede --- turning cooling on below \(T_{\text{target}}\)
+and off above~\cite{bergues2026predictbehavior} --- is the closest no-MPC
 comparison and the one we use to interpret \autoref{sec:eval}'s PUE
 measurements.
 
@@ -445,6 +506,45 @@ framework~\cite{badger2019mast}. The visible artifact of the PID layer is
 the hover stability shown in \autoref{fig:hover}: the drone holds altitude
 through the wind-disturbance injections that \autoref{sec:eval:headless}
 characterizes.
+
+\subsubsection{Cascaded PID + SO(3) Control}
+\label{sec:algos:ooda:pid}
+
+The PID inner loop above is realized as a cascaded position--attitude
+controller in the conventional quadrotor form: an outer position loop
+synthesizes a desired thrust vector \(\mathbf{f}_{\text{des}}\) from the
+position error and feedforward terms, and an inner attitude loop on
+\(SO(3)\) tracks the orientation that aligns the body z-axis with
+\(\mathbf{f}_{\text{des}}\). The position loop computes
+\[
+\mathbf{f}_{\text{des}} = m\,\bigl(K_p\,\mathbf{e}_p + K_d\,\mathbf{e}_v + K_i\!\!\int\!\mathbf{e}_p\,dt\bigr) + m g\,\mathbf{\hat z},
+\]
+with \(m = 1.5\)\,kg, \(g = 9.81\)\,m/s\(^2\), and the implementation-truthful
+gain set
+\(K_p = \mathrm{diag}(10, 10, 22)\),
+\(K_d = \mathrm{diag}(8.5, 8.5, 15)\),
+\(K_i = \mathrm{diag}(1.5, 1.5, 5)\).
+The Z-axis gains are boosted relative to the XY-axis gains to compensate
+for tilt-coupling during lateral maneuvers; without this anisotropy,
+altitude error accumulates during cross-aisle transit at non-trivial
+roll/pitch angles. This anisotropic set is the implementation-truthful
+gain configuration; isotropic gains were the Day-4 design starting point
+that this Z-boost supersedes.
+
+The attitude loop tracks the desired rotation \(R_{\text{des}}\) derived
+from \(\mathbf{f}_{\text{des}}\) and a yaw reference, with body torque
+\[
+\boldsymbol{\tau} = K_r\,\mathbf{e}_R + K_w\,\mathbf{e}_\omega,
+\]
+where \(\mathbf{e}_R\) is the \(SO(3)\) attitude error vector and
+\(\mathbf{e}_\omega\) the angular-velocity error, and
+\(K_r = \mathrm{diag}(3.5, 3.5, 3.5)\),
+\(K_w = \mathrm{diag}(0.5, 0.5, 0.5)\).
+The thrust--torque vector \([f, \boldsymbol{\tau}]\) is mapped to
+per-rotor angular velocities through Pegasus's quadrotor mixing matrix.
+Both the cascaded structure and the \(SO(3)\) attitude formulation follow
+the canonical references for feedback control~\cite{astrom2008feedback}
+and Pegasus's reference quadrotor model~\cite{jacinto2024pegasus}.
 
 \subsection{Fault-Tolerant Re-Planner}
 \label{sec:algos:fallback}
@@ -578,10 +678,34 @@ Two stochastic processes are deliberately injected into the runtime to
 expose controller behavior under realistic imperfect conditions, in the
 sense the curriculum names \emph{stochastic uncertainty injection as
 mandatory stress-testing methodology}~\cite{bergues2026uncertainty}:
-twelve independent rack-level thermal models, with rack-11 trending
-toward 90\,\textdegree{}C{}+ after 45\,s of simulated time, and three
-AC wind zones each applying a 6\,N directional cone with linear
-distance falloff and Gaussian turbulence. The PID inner loop rejects
+twelve independent rack-level thermal models and the three AC wind
+zones whose force model is given in \autoref{sec:design:sensors}.
+
+The intuitive picture for the rack thermal field is the additive form
+\(T_{t+1} = T_t + \Delta T_{\text{drift}} + \varepsilon_t\): each rack
+drifts around a setpoint with i.i.d.\ noise, and the hot rack is the one
+whose drift term carries it past the anomaly threshold. The
+implementation realizes this picture with a mean-reverting
+Ornstein--Uhlenbeck stochastic process,
+\[
+dT = \theta\,(\mu - T)\,dt + \sigma\,dW,
+\]
+with mean-reversion rate \(\theta = 2.0\), noise scale \(\sigma = 0.8\),
+and per-rack baseline \(\mu = 70^\circ\)C; this is the canonical
+mean-reverting form whose foundations the curriculum's stochastic-modeling
+treatment frames~\cite{bergues2026probabilistic}. The hot-rack anomaly is
+injected by a controlled excursion of the OU parameters: starting at
+\(t = 30\)\,s, the rack-11 setpoint ramps from 70 to \(90^\circ\)C over a
+15\,s window while \(\theta\) is relaxed to 0.3 (slower mean-reversion,
+so the excursion accumulates rather than being damped out). The choice of
+the OU form over the simpler additive picture is the design-evolution
+move that makes the deterministic-replay verification of
+\autoref{sec:eval:headless} meaningful: with seeded \(dW\) the entire
+12-rack temperature trajectory is reproducible run-to-run, and the
+anomaly injection is a controlled shift in the generating process rather
+than a hand-placed event.
+
+The PID inner loop rejects
 the wind disturbance per the formulation
 in~\cite{astrom2008feedback}; the OODA observer maintains a state
 estimate that updates each cycle as the synthetic sensor stream

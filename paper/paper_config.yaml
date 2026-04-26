@@ -59,6 +59,10 @@ figures:
     path: "figures/system_architecture.png"
     width: "\\textwidth"
 
+  dashboard:
+    path: "figures/dashboard_screenshot.png"
+    width: "\\textwidth"
+
 # --- Misc string placeholders (optional) ---
 # Available as \textit{<key>} markers. Useful for one-line summaries,
 # contribution descriptions, etc.
