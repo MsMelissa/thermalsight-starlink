@@ -51,13 +51,49 @@ demonstrate 87\% recall at 2\% false-positive rate.
 \section{Introduction}
 \label{sec:intro}
 
-% TODO: 1-1.5 pages.
-% - Motivate: why does this problem matter now?
-% - Gap: what's missing from existing approaches?
-% - Approach: one paragraph summarizing your system.
-% - Contributions: bulleted list.
+The transition to gigawatt-scale AI infrastructure has rewritten the thermal
+economics of the modern data center. Rack power densities for current GPU
+platforms now reach the 130--150\,kW range, with individual accelerator TDPs
+above 1\,kW per chip~\cite{dcfracks2025}. Unlike the steady-state loads that
+dominated traditional cloud workloads, AI training and inference impose rapid,
+workload-driven thermal transients on the cooling plant. The economic
+consequences are visible in plant-level efficiency: cooling accounts for
+30--40\% of total facility power, yet the global average Power Usage
+Effectiveness (PUE) has stagnated between 1.55 and 1.59 since 2020~\cite{dearborn2026cooling}.
 
-Our contributions are:
+Static IoT thermal monitoring is structurally mismatched to this regime. Hot
+spots emerge between racks and above cooling manifolds in locations and at
+moments that fixed thermocouples cannot capture; recovering a continuous
+thermal field from a sparse fixed sensor grid is brittle and can produce
+\emph{sudden error spikes greater than 25\%} when sensor placements are
+sub-optimally clustered~\cite{fieldrecon2026}. Lacking trustworthy field
+reconstructions, operators default to over-provisioning the cooling loop ---
+one recent diagnostic of an HPC facility found the plant pumped \emph{50\%
+more coolant than thermally necessary, corresponding to a 3.4$\times$ overspend
+in pump power}~\cite{dearborn2026cooling}. The inspection gap between
+fixed-sensor coverage and the actual dynamic thermal field is therefore not
+just a perception problem; it is a direct driver of the PUE stagnation in the
+previous paragraph.
+
+This paper investigates whether an autonomous inspection drone can close that
+gap, and whether its control and decision policies can be safely evaluated
+before any real hardware is exposed to a live data center. We frame the work
+as a \emph{digital twin}: a closed-loop integration of the NVIDIA Isaac Sim
+simulator (with Pegasus quadrotor dynamics~\cite{jacinto2024pegasus}) for
+physics and rendering, continuous synthetic-sensor feedback into our control
+stack, and instrumentation of every OODA decision the agent makes. The digital
+twin enables the kind of safe what-if testing that the underlying course
+methodology calls for, in which the twin ``serves as a flight simulator for
+the entire facility\ldots\ testing thousands of what-if scenarios in
+real-time''~\cite{bergues2026cmu12831}. The specific research question this
+enables is whether the OODA stack remains \emph{fault-tolerant under the
+non-deterministic, rendering-induced timing variance} that physics-stepping
+and GPU-rendered sensor synthesis introduce into the control loop --- a regime
+that is invisible to a deterministic offline simulator but unavoidable in any
+twin that drives a real-time rendered camera or LiDAR feed.
+
+This paper makes three contributions, demonstrated on the ThermalSight digital
+twin of a Stargate-class data center:
 \begin{itemize}
   \item A three-layer OODA architecture (PID, MPC, NeMo) that achieves sub-20ms control latency.
   \item A thermal anomaly detector demonstrated on Abilene TX synthetic scenes.
