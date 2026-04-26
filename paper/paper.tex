@@ -75,28 +75,38 @@ fixed-sensor coverage and the actual dynamic thermal field is therefore not
 just a perception problem; it is a direct driver of the PUE stagnation in the
 previous paragraph.
 
-This paper investigates whether an autonomous inspection drone can close that
-gap, and whether its control and decision policies can be safely evaluated
-before any real hardware is exposed to a live data center. We frame the work
-as a \emph{digital twin}: a closed-loop integration of the NVIDIA Isaac Sim
-simulator (with Pegasus quadrotor dynamics~\cite{jacinto2024pegasus}) for
-physics and rendering, continuous synthetic-sensor feedback into our control
-stack, and instrumentation of every OODA decision the agent makes. The digital
-twin enables the kind of safe what-if testing that the underlying course
-methodology calls for, in which the twin ``serves as a flight simulator for
-the entire facility\ldots\ testing thousands of what-if scenarios in
-real-time''~\cite{bergues2026cmu12831}. The specific research question this
-enables is whether the OODA stack remains \emph{fault-tolerant under the
-non-deterministic, rendering-induced timing variance} that physics-stepping
-and GPU-rendered sensor synthesis introduce into the control loop --- a regime
-that is invisible to a deterministic offline simulator but unavoidable in any
-twin that drives a real-time rendered camera or LiDAR feed.
+This paper presents a foundational inspection-loop substrate for autonomous
+drone-based monitoring of safety-critical infrastructure and instantiates
+it on the thermal-monitoring task in data centers. The substrate --- the
+four classical layers of \autoref{sec:algos} beneath the OODA state
+machine --- was designed to be domain-agnostic; the thermal-MPC cost
+function and ASHRAE-grounded threshold classifier are the domain
+instantiation. Both the substrate and the instantiation are evaluated
+within the digital twin so that control and decision policies are
+exercised before any real hardware is exposed to a live data center. We
+frame the work as a \emph{digital twin}: a closed-loop integration of the
+NVIDIA Isaac Sim simulator (with Pegasus quadrotor
+dynamics~\cite{jacinto2024pegasus}) for physics and rendering, continuous
+synthetic-sensor feedback into our control stack, and instrumentation of
+every OODA decision the agent makes. The digital twin enables the kind
+of safe what-if testing that the underlying course methodology calls for,
+in which the twin ``serves as a flight simulator for the entire
+facility\ldots\ testing thousands of what-if scenarios in
+real-time''~\cite{bergues2026cmu12831}. The specific research question
+this enables is whether the OODA substrate remains \emph{fault-tolerant
+under the non-deterministic, rendering-induced timing variance} that
+physics-stepping and GPU-rendered sensor synthesis introduce into the
+control loop --- a regime that is invisible to a deterministic offline
+simulator but unavoidable in any twin that drives a real-time rendered
+camera or LiDAR feed. \autoref{sec:future} extends from the single-drone
+instantiation toward the Stargate-class multi-drone, multi-domain forward
+path the substrate is positioned for.
 
-This paper makes three contributions, demonstrated on the ThermalSight digital
-twin of a Stargate-class data center:
+This paper makes three contributions, exercised through the ThermalSight
+digital twin of a Stargate-class data center:
 \begin{itemize}
-  \item A three-layer OODA architecture (PID, MPC, NeMo) that achieves sub-20ms control latency.
-  \item A thermal anomaly detector demonstrated on Abilene TX synthetic scenes.
+  \item A four-layer interpretable inspection-loop substrate that achieves sub-20ms PID inner-loop control latency.
+  \item A thermal-monitoring instantiation verified through Abilene TX synthetic scenes.
   \item An open-source release of ThermalSight at github.com/HelioViews/thermalsight.
 \end{itemize}
 
