@@ -207,7 +207,7 @@ the contribution this paper develops in \autoref{sec:design}--\autoref{sec:eval}
 \begin{figure}
   \includegraphics[width=\textwidth]{figures/system_arch.pdf}
   \caption{System architecture overview.}
-  \Description{High-level diagram showing the three-layer OODA stack.}
+  \Description{High-level diagram showing the four-layer interpretable OODA substrate.}
   \label{fig:arch}
 \end{figure}
 
@@ -353,7 +353,7 @@ tool-calls without breaking the property.
 \subsection{Classical AI Layer 1: Model-Predictive Control}
 \label{sec:algos:mpc}
 
-The thermal layer of the OODA stack is a discrete-time MPC that minimizes
+The thermal layer of the OODA substrate is a discrete-time MPC that minimizes
 the cost \(J_{\text{MPC}} = \sum_t (T_t - T_{\text{set}})^2 + R\,(\Delta q_t)^2\)
 subject to the rack thermal model and the cooling-actuator constraints,
 where \(T_{\text{set}} = 85^\circ\)C is the rack-temperature anomaly
@@ -508,7 +508,7 @@ to multi-drone fleet and multi-agent management.
 \section{Evaluation}
 \label{sec:eval}
 
-We evaluate ThermalSight against the gate criteria defined in
+We evaluate the OODA substrate and its thermal-monitoring instantiation against the gate criteria defined in
 \autoref{sec:design} along two complementary runtimes: a deterministic
 Docker headless run that supports verification of the implementation
 against its specification, and a Windows GUI run that exercises the same
