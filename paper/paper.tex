@@ -75,40 +75,38 @@ fixed-sensor coverage and the actual dynamic thermal field is therefore not
 just a perception problem; it is a direct driver of the PUE stagnation in the
 previous paragraph.
 
-This paper presents a foundational inspection-loop substrate for autonomous
-drone-based monitoring of safety-critical infrastructure and instantiates
-it on the thermal-monitoring task in data centers. The substrate --- the
-four classical layers of \autoref{sec:algos} beneath the OODA state
-machine --- was designed to be domain-agnostic; the thermal-MPC cost
-function and ASHRAE-grounded threshold classifier are the domain
-instantiation. Both the substrate and the instantiation are evaluated
-within the digital twin so that control and decision policies are
-exercised before any real hardware is exposed to a live data center. We
-frame the work as a \emph{digital twin}: a closed-loop integration of the
-NVIDIA Isaac Sim simulator (with Pegasus quadrotor
-dynamics~\cite{jacinto2024pegasus}) for physics and rendering, continuous
-synthetic-sensor feedback into our control stack, and instrumentation of
-every OODA decision the agent makes. The digital twin enables the kind
-of safe what-if testing that the underlying course methodology calls for,
-in which the twin ``serves as a flight simulator for the entire
-facility\ldots\ testing thousands of what-if scenarios in
-real-time''~\cite{bergues2026cmu12831}. The specific research question
-this enables is whether the OODA substrate remains \emph{fault-tolerant
-under the non-deterministic, rendering-induced timing variance} that
-physics-stepping and GPU-rendered sensor synthesis introduce into the
-control loop --- a regime that is invisible to a deterministic offline
-simulator but unavoidable in any twin that drives a real-time rendered
-camera or LiDAR feed. \autoref{sec:future} extends from the single-drone
-instantiation toward the Stargate-class multi-drone, multi-domain forward
-path the substrate is positioned for.
+This paper investigates whether a fault-tolerant, aisle-aware
+autonomous inspection loop can maintain thermal anomaly detection
+under non-deterministic rendering-induced timing variance. The system
+is implemented as a closed-loop digital twin: NVIDIA Isaac Sim 5.1
+(with Pegasus quadrotor dynamics~\cite{jacinto2024pegasus}) for
+physics and rendering, a ROS 2 Jazzy bridge for sensor and command
+topics, continuous synthetic-sensor feedback into the OODA control
+loop, and instrumentation of every decision the agent makes. The
+digital twin enables the kind of safe what-if testing that the
+underlying course methodology calls for, in which the twin ``serves
+as a flight simulator for the entire facility\ldots\ testing
+thousands of what-if scenarios in real-time''~\cite{bergues2026cmu12831}.
+The non-deterministic timing variance the research question names
+arises from physics-stepping under GPU-contended rendering loads ---
+a regime that is invisible to a deterministic offline simulator but
+unavoidable in any twin that drives a real-time rendered camera or
+LiDAR feed. \autoref{sec:future} extends from the single-drone
+implementation toward Stargate-class multi-drone, multi-domain
+forward paths.
 
-This paper makes three contributions, exercised through the ThermalSight
-digital twin of a Stargate-class data center:
+This paper makes three contributions, all empirically grounded in
+the dual-runtime evaluation of \autoref{sec:eval}:
 \begin{itemize}
-  \item A four-layer interpretable inspection-loop substrate that achieves sub-20ms PID inner-loop control latency.
-  \item A thermal-monitoring instantiation verified through Abilene TX synthetic scenes.
-  \item An open-source release of ThermalSight at github.com/HelioViews/thermalsight.
+  \item A measurement-driven geometry correction (Day 6 bbox probe) yielding equal 1.0m aisles and 12 PhysX collision boxes at measured visual centers.
+  \item An aisle-aware WaypointRouter with segment-AABB clearance and exit-node enforcement verified through Day 6 dual-runtime validation.
+  \item In-vivo empirical fallback validation: the fault-tolerant
+    re-planner activated and recovered successfully under
+    non-deterministic GPU-contended timing variance during the
+    Windows visual-validation run, while the headless Docker run
+    completed 10{,}000 steps with zero fallback activations.
 \end{itemize}
+The complete codebase is released open source at github.com/HelioViews/thermalsight.
 
 %% -----------------------------------------------------------------------------
 \section{Background and Related Work}

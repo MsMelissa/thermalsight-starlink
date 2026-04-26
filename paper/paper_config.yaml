@@ -64,13 +64,13 @@ figures:
 # contribution descriptions, etc.
 strings:
   project_name: "ThermalSight"
-  one_line_summary: "autonomous thermal anomaly detection in data centers"
+  one_line_summary: "fault-tolerant aisle-aware autonomous thermal anomaly detection under non-deterministic rendering-induced timing variance"
   num_experiments: "12"
   headline_result: "87\\% recall at 2\\% false-positive rate"
-  contribution_1_summary: "four-layer interpretable inspection-loop substrate"
-  contribution_1_metric: "sub-20ms PID inner-loop control latency"
-  contribution_2_summary: "thermal-monitoring instantiation"
-  contribution_2_dataset: "Abilene TX synthetic scenes"
+  contribution_1_summary: "measurement-driven geometry correction (Day 6 bbox probe)"
+  contribution_1_metric: "equal 1.0m aisles and 12 PhysX collision boxes at measured visual centers"
+  contribution_2_summary: "aisle-aware WaypointRouter with segment-AABB clearance and exit-node enforcement"
+  contribution_2_dataset: "Day 6 dual-runtime validation"
   artifact_name: "ThermalSight"
   artifact_url: "github.com/HelioViews/thermalsight"
   primary_language: "Python"
