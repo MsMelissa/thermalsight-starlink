@@ -104,10 +104,91 @@ twin of a Stargate-class data center:
 \section{Background and Related Work}
 \label{sec:related}
 
-% TODO: 0.5-1 page. Three threads typical:
-% - Closest prior work (cite and contrast).
-% - Broader context (the problem space).
-% - Foundational techniques we build on.
+\subsection{Static Thermal Monitoring and Industry Standards}
+\label{sec:related:thermal}
+
+Thermal monitoring in production data centers is governed by industry guidance
+that codifies fixed-sensor placement and class-envelope tolerances. ASHRAE
+Technical Committee 9.9 specifies the recommended and allowable
+temperature/humidity envelopes for IT equipment classes, the basis on which
+most operators provision their CRAC return-air, supply-air, and in-rack
+thermocouple grids~\cite{ashrae2021tc99}. Where digital twins are used to
+optimize such cooling loops, the same body's Guideline 14-2014 supplies the
+validation framework --- coefficient-of-variation and normalized mean-bias
+error bounds --- that recent twin-based cooling studies use to demonstrate
+model fidelity against measured plant data~\cite{ashrae2014g14}. These
+standards establish the baseline against which any drone-augmented inspection
+scheme must justify its incremental value: the question is not whether fixed
+sensors meet their stated tolerances, but whether the underlying tolerances
+are sufficient at the rack densities surveyed in \autoref{sec:intro}.
+
+\subsection{Digital Twin Platforms and Physics Engines}
+\label{sec:related:platforms}
+
+NVIDIA Omniverse is the dominant platform stack for assembling data-center
+digital twins, organized around OpenUSD as a unifying schema that lets
+disparate CAD, BIM, and telemetry sources share a single source of
+truth~\cite{bergues2026openusd}. Commercial alternatives such as Mevea and
+AnyLogic occupy adjacent niches but do not bundle the GPU-accelerated
+rendering pipeline that closed-loop drone inspection requires. The physics
+layer beneath any twin built on Omniverse is NVIDIA's PhysX engine; we use
+the bundled PhysX 5.4 in Isaac Sim 5.1, which provides the rigid-body,
+articulation, and external-force machinery on which Pegasus quadrotor
+dynamics ride~\cite{nvidia2024physx54}. The simulator-versus-twin distinction
+matters here: Omniverse and PhysX are the simulator substrate, while
+ThermalSight is the digital twin built on top of them by closing the loop
+with synthetic-sensor feedback and OODA decision instrumentation.
+
+\subsection{Drone Simulation Frameworks}
+\label{sec:related:drones}
+
+Quadrotor simulation has been served historically by MAVROS, the ROS-PX4
+bridge that connects software-in-the-loop autopilots to ROS-based ground
+stations. More recently, the Pegasus framework has filled the gap for Isaac
+Sim specifically, providing a thrust model, rotor mixing matrix, and PhysX
+force-application hooks that let multiple aerial vehicles share a single
+high-fidelity scene~\cite{jacinto2024pegasus}. Our work extends Pegasus's
+\texttt{Backend} interface with an \texttt{OODABackend} that injects decision
+logic into the physics step itself, so the simulator's per-step state and the
+control law share memory without round-tripping through external middleware.
+We are unaware of prior work that builds such a drone-based inspection
+digital twin for indoor data-center thermal monitoring --- drone-based
+sensing in the data-center literature is overwhelmingly outdoor and
+city-scale rather than rack-aisle-resolution.
+
+\subsection{Classical Decision-Loop Literature: PID, OODA, MPC, and Self-Aware UAVs}
+\label{sec:related:decisions}
+
+The OODA loop our agent implements has roots in two-century-old feedback
+control. Maxwell's 1868 analysis of mechanical
+governors~\cite{maxwell1868governors} and Minorsky's 1922 ship-steering
+formalization~\cite{minorsky1922directional} together established the
+proportional-integral-derivative structure that our 50\,Hz inner loop still
+follows. The perceive-reason-act lineage that the OODA loop names was
+crystallized in Boyd's 1996 essay~\cite{boyd1996ooda}; modern flight-software
+practice operationalizes the same four phases as autonomy ``buckets'' in
+NASA's Modular Autonomous Systems Technology framework~\cite{badger2019mast},
+which we adopt as the structural template for our own state machine. At the
+model-predictive layer we build on Rosolia and Borrelli's Learning Model
+Predictive Control~\cite{rosolia2017lmpc}, which closes a data-driven loop
+around an MPC controller to refine its terminal-cost approximation across
+iterations. Closest in spirit to our overall positioning is the Willcox
+group's dynamic data-driven application systems (DDDAS) program for
+self-aware UAVs: Singh and Willcox formulate path planning as a constrained
+partially observable Markov decision process that updates the vehicle's
+flight envelope online from sensor data~\cite{singh2017pomdpuav}, building on
+Lecerf, Allaire, and Willcox's earlier methodology for online flight-envelope
+estimation under structural degradation~\cite{lecerf2015flightenvelope}.
+These DDDAS papers anticipate the digital-twin posture of the present work
+--- offline physics-based modeling combined with online sensor-driven
+decision updates --- but target structural self-awareness in flight rather
+than thermal self-awareness in a data-center inspection mission. We are not
+aware of prior work that integrates drone-based indoor inspection, thermal
+MPC, and an OODA agent inside a single digital twin for data-center
+monitoring, nor that examines how such a closed loop tolerates the
+non-deterministic timing variance introduced by GPU-rendered sensor
+synthesis. Empirical fault-tolerance validation across that closed loop is
+the contribution this paper develops in \autoref{sec:design}--\autoref{sec:eval}.
 
 %% -----------------------------------------------------------------------------
 \section{System Design}
