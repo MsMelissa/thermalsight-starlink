@@ -358,13 +358,13 @@ this strict sense --- the MPC cost function and constraints are explicit,
 every OODA state transition is logged with its triggering rule, the
 fallback re-planner enumerates a constrained feasible set rather than
 overriding the controller from outside. \autoref{sec:algos:agent} then
-shows how an LLM agent can compose this interpretable substrate via
-tool-calls without breaking the property.
+shows how an LLM agent can compose these four interpretable
+decision-making algorithms via tool-calls without breaking the property.
 
 \subsection{Classical AI Layer 1: Model-Predictive Control}
 \label{sec:algos:mpc}
 
-The thermal layer of the OODA substrate is a discrete-time MPC that minimizes
+The thermal layer of the OODA loop is a discrete-time MPC that minimizes
 the cost \(J_{\text{MPC}} = \sum_t (T_t - T_{\text{set}})^2 + R\,(\Delta q_t)^2\)
 subject to the rack thermal model and the cooling-actuator constraints,
 where \(T_{\text{set}} = 85^\circ\)C is the rack-temperature anomaly
@@ -444,11 +444,11 @@ bypasses the controller. The fallback path is the mechanism the
 \subsection{Agentic Substrate and Forward Path}
 \label{sec:algos:agent}
 
-The four classical layers above are the deterministic substrate on which
-an LLM agent composes higher-level decisions. The agent is a
-\emph{consumer} of the digital twin's tool surface, not part of the twin
-itself: it does not replace any of the layers; it consumes their
-interfaces as tools. Three tools
+The four classical decision-making algorithms above are the deterministic
+foundation on which an LLM agent composes higher-level decisions. The
+agent is a \emph{consumer} of the digital twin's tool surface, not part
+of the twin itself: it does not replace any of the algorithms; it
+consumes their interfaces as tools. Three tools
 cover the current scope: \texttt{get\_thermal\_readings} reads the rack
 thermal field that feeds the MPC layer in \autoref{sec:algos:mpc};
 \texttt{classify\_anomaly} wraps the threshold classifier that drives the
@@ -495,11 +495,11 @@ keeps inference off the local GPU --- the RTX~4090 in our development
 environment stays dedicated to Isaac Sim physics and rendering with no
 VRAM contention from a co-resident model~\cite{nvidia2024nemotron}.
 Third, the choice is consistent with the rest of \autoref{sec:algos}:
-deliberate, justified, traceable. The classical substrate is
-interpretable; the agent above it is externally hosted and inspectable
-through API request/response logs rather than embedded in the same
-process as the controller. The substrate stays auditable by construction;
-the agent stays auditable by isolation.
+deliberate, justified, traceable. The four classical decision-making
+algorithms are interpretable; the agent above them is externally hosted
+and inspectable through API request/response logs rather than embedded in
+the same process as the controller. The four classical algorithms stay
+auditable by construction; the agent stays auditable by isolation.
 
 \paragraph{Status and forward path.} The ReAct loop implementation is
 paused, not abandoned. The release of NVIDIA Isaac Sim
@@ -508,18 +508,19 @@ Linux, eliminating the dual-runtime split documented in
 \autoref{sec:design:dualruntime} and the Python-version split that comes
 with it. Replication of the migration plan assumes an active NVIDIA
 Developer Program account, which provides access to Isaac Sim early
-developer releases. The decision is to recreate the architecture cleanly under
-Isaac Sim 6.0's unified runtime --- the four classical layers documented
-in \autoref{sec:algos:mpc}--\autoref{sec:algos:fallback} are the
-verified substrate that migrates forward unchanged --- and then scale
-to multi-drone fleet and multi-agent management.
+developer releases. The decision is to recreate the architecture cleanly
+under Isaac Sim 6.0's unified runtime --- the four classical
+decision-making algorithms documented in
+\autoref{sec:algos:mpc}--\autoref{sec:algos:fallback} migrate forward
+unchanged --- and then scale to multi-drone fleet and multi-agent
+management.
 \autoref{sec:disc} expands on the migration plan.
 
 %% -----------------------------------------------------------------------------
 \section{Evaluation}
 \label{sec:eval}
 
-We evaluate the OODA substrate and its thermal-monitoring instantiation against the gate criteria defined in
+We evaluate the OODA loop and its thermal-monitoring implementation against the gate criteria defined in
 \autoref{sec:design} along two complementary runtimes: a deterministic
 Docker headless run that supports verification of the implementation
 against its specification, and a Windows GUI run that exercises the same
@@ -821,8 +822,8 @@ conditions named here are the authors' design-experience-grounded
 judgment, not validated thresholds. The work does not produce the
 conditions list as a validated artifact; it produces the methodology
 by which an organization equipped with an
-interpretable-by-construction substrate can evaluate the conditions
-for itself.
+interpretable-by-construction four-algorithm architecture can evaluate
+the conditions for itself.
 
 Three conditions appear unfavorable from the design experience of
 this work. First, ultra-dense rack layouts where aisle clearance
@@ -854,7 +855,7 @@ precondition for responsible non-deployment as much as for responsible
 deployment. A black-box deployment that performs well in simulation
 can be hard to refuse because nothing in its surface gives an
 organization the vocabulary to describe what would change in the
-field. The four-layer substrate of \autoref{sec:algos} does provide
+field. The four interpretable decision-making algorithms of \autoref{sec:algos} do provide
 that vocabulary --- and the same vocabulary is what surfaces the three
 conditions above.
 
@@ -872,7 +873,7 @@ four named phases. The PID inner loop's specification is the cost
 function and the gain matrix~\cite{astrom2008feedback}. The
 fault-tolerant fallback's specification is the constraint-satisfaction
 problem over the safe-node graph~\cite{russell2020aima}. None of
-these specifications would survive if the substrate were replaced
+these specifications would survive if the OODA loop were replaced
 by a learned policy whose decisions are emergent properties of
 training data rather than properties of an explicit decision rule.
 
@@ -955,10 +956,8 @@ transit in the patrol pattern --- removes the regime that produced
 the timing sensitivity entirely. The fault-tolerance layer of
 \autoref{sec:algos:fallback} stays in place; the architectural change
 is to the patrol topology that creates the conditions under which
-fallback fires. The OODA substrate of \autoref{sec:algos:ooda}
-extends per-drone without modification, which is the load-bearing
-property of the design-for-reuse argument of
-\autoref{sec:disc:generality}.
+fallback fires. The OODA loop of \autoref{sec:algos:ooda} extends
+per-drone without modification.
 
 Third, PhysX extensions for drone-to-drone collision and slipstream
 effects in multi-drone formation flight. The dual-runtime PhysX
@@ -971,8 +970,8 @@ deployment but not for this paper.
 
 The forward path from a multi-drone fleet to a multi-agent system is
 not an incremental scaling of the single-agent ReAct architecture of
-\autoref{sec:algos:agent}. The four-layer substrate composes
-per-drone; the multi-agent layer above it coordinates across drones,
+\autoref{sec:algos:agent}. The OODA loop composes per-drone; the
+multi-agent layer above it coordinates across drones,
 which is qualitatively different. Each drone in the fleet may
 require its own tool surface --- the indoor thermal-monitoring drones
 keep the existing \texttt{get\_thermal\_readings},
@@ -993,8 +992,8 @@ coordination because the cross-drone scaffold is the new layer at
 which untrusted inputs can enter the system; the no-freelancing
 property of the \autoref{sec:algos:agent} design must hold at that
 layer too. Boyd's perceive-reason-act framing~\cite{boyd1996ooda}
-applies recursively: each drone's OODA is the substrate of its own
-agent, and the multi-agent OODA is the substrate of the human
+applies recursively: each drone's OODA loop is the foundation of its own
+agent, and the multi-agent OODA loop is the foundation of the human
 operator's interaction with the fleet.
 
 The \autoref{sec:algos:agent} pause-and-recreate-under-Isaac-Sim-6.0
