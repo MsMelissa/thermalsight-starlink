@@ -204,12 +204,23 @@ the contribution this paper develops in \autoref{sec:design}--\autoref{sec:eval}
 \section{System Design}
 \label{sec:design}
 
-\begin{figure}
-  \includegraphics[width=\textwidth]{figures/system_arch.pdf}
-  \caption{System architecture overview.}
-  \Description{High-level diagram showing the four-layer interpretable OODA substrate.}
+\begin{figure*}
+  \includegraphics[width=\textwidth]{figures/system_architecture.png}
+  \caption{ThermalSight three-level systems-level architecture for data
+    center digital twins. \textbf{Level 1: Physics-Grounded Foundation}
+    (Stargate-class data center floor, ego-centric visual sensors,
+    multi-fidelity stochastic modeling). \textbf{Level 2: Decision
+    Intelligence} (OODA Loop with PID/MPC/Strategic Agent timescale
+    synthesis, Frequentist vs.\ Bayesian logic). \textbf{Level 3:
+    Interoperability \& Integration} (FastAPI SSE bridge, Palantir
+    ontology, Nemotron Nano agents with ReAct pattern, redundant
+    re-planners).}
+  \Description{Three-level architecture diagram. Level 1 at the bottom
+    shows the physics-grounded foundation layer. Level 2 in the middle
+    shows the OODA Loop decision intelligence layer. Level 3 at the top
+    shows interoperability and integration components.}
   \label{fig:arch}
-\end{figure}
+\end{figure*}
 
 \subsection{Core Simulator Stack}
 \label{sec:design:stack}

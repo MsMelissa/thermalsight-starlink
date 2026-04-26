@@ -56,7 +56,7 @@ figures:
 
   # Long form with custom width:
   architecture:
-    path: "figures/system_arch.pdf"
+    path: "figures/system_architecture.png"
     width: "\\textwidth"
 
 # --- Misc string placeholders (optional) ---
