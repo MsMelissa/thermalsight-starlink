@@ -4,7 +4,7 @@ Snapshot taken 2026-04-25 from `mcp__notebooklm-mcp__notebook_list`. 60 notebook
 
 Format: `Title` (source_count) — `notebook_id`
 
-## CMU 12-831 weekly modules (current 2026 cohort, `cmu*` / `cmu2_*` prefix)
+## CMU 12-831 weekly modules — semester 2 / 2026 cohort (`cmu_wk#` / `cmu2_wk#` underscore prefix — **USE THESE for course-material citations**)
 
 - `cmu2_wk1_predictive digital twins` (13) — `84d75159-d1a8-40ff-b552-62c2ba8eb618`
 - `cmu2_wk2_Sensors and Digitization: Mapping Physical Systems to Virtual Twins` (17) — `dc44d422-a66d-482a-96ac-a66d912d5023`
@@ -19,7 +19,7 @@ Format: `Title` (source_count) — `notebook_id`
 - `cmu_wk12_Agentic AI` (11) — `ba5419ae-43b0-418a-92de-463f3507309e`
 - `cmu_wk_13 Ethics` (9) — `12303234-fc96-4f7a-a683-d2936500c13c`
 
-## CMU prior cohort (2025, no `cmu` / `cmu2` prefix — `wk*` / `cmu wk*`)
+## CMU 12-831 weekly modules — semester 1 / 2025 cohort (`cmu wk#` space prefix or `wk#` no prefix — **OLD, DO NOT USE for course-material citations**)
 
 - `cmu wk1` (67) — `bd4a6306-5c17-4b3e-9e41-bb11bfaa3b4f`
 - `cmu wk2` (27) — `6c62c19e-b011-47eb-966f-5c93f5ae2bad`

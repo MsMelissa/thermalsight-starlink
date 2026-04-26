@@ -201,13 +201,117 @@ the contribution this paper develops in \autoref{sec:design}--\autoref{sec:eval}
   \label{fig:arch}
 \end{figure}
 
-% TODO: describe system architecture. Reference \autoref{fig:arch}.
+\subsection{Core Simulator Stack}
+\label{sec:design:stack}
 
-\subsection{Design Principle 1}
-% TODO
+The ThermalSight digital twin's simulator stack comprises three
+version-locked components. NVIDIA Isaac Sim 5.1 hosts the rendered scene
+and physics step; the Pegasus Simulator v5.1.0 contributes Iris-class
+quadrotor flight dynamics~\cite{jacinto2024pegasus} via thrust model, rotor
+mixing matrix, and PhysX force-application hooks; and ROS 2 Jazzy carries
+telemetry off the simulator host to downstream consumers. \autoref{fig:arch} shows the
+three-process layout. Pegasus is the only external dependency we extend: its
+\texttt{Backend} interface is the seam at which the OODA decision loop
+described in \autoref{sec:related:decisions} attaches to the physics step.
 
-\subsection{Design Principle 2}
-% TODO
+\subsection{Dual-Runtime Pattern: Deterministic Headless CI vs. Observable Visual Validation}
+\label{sec:design:dualruntime}
+
+A single runtime cannot satisfy both reproducibility and visual
+inspectability for an Isaac Sim build of this complexity. We split the
+simulator across two runtimes by design rather than by necessity, and treat
+the split as a first-class architectural feature.
+
+The Linux runtime is a Docker container that runs Isaac Sim headless under
+WSL2 on the same Windows workstation. With wind RNG seeding and
+\texttt{world.stop()} called before \texttt{world.reset()}, the headless
+runtime produces a byte-identical \texttt{events.jsonl} across launches under
+\texttt{-{}-seed 42} --- the property that makes regression-grade CI possible
+at all.
+
+The Windows runtime is a native Isaac Sim 5.1.0 install used exclusively for
+visual validation. It exists because three documented failure modes close
+off every other GUI path on this hardware: Docker containers do not inherit
+WSLg's Vulkan ICD, so a containerized GUI is architecturally impossible;
+Isaac Sim's WebRTC streaming plugin returns error code \texttt{0x800E8401} on
+launch in this environment; and a WSL2-native install of Isaac Sim fails GPU
+detection on the bundled RTX 4090 driver. A native Windows install bypasses
+all three by talking to the GPU directly.
+
+A consequence of running Isaac Sim under two operating systems is that the
+in-process Python differs from the system Python: Isaac Sim 5.1 ships its
+own 3.11 interpreter for embedded scripts, while the WSL2 system tooling
+runs 3.12. We therefore route all OODA decision logic through Isaac Sim's
+embedded Python and use the system Python only for ROS 2 CLI and dashboard
+processes. The split is again deliberate: it lets the deterministic CI loop
+and the observable visual validation loop share source code without sharing
+process state.
+
+\subsection{Sensor Pipeline: OmniGraph State Estimation at 50\,Hz}
+\label{sec:design:sensors}
+
+Bridging the rendered scene and the OODA controller is a sensor pipeline
+implemented via Isaac Sim's OmniGraph action graphs. Sensing is what
+distinguishes a digital twin from a static digital model: the curriculum
+that frames this work specifies that ``sensing and instrumentation serve
+the critical role of allowing the virtual information constructs to be
+dynamically updated\ldots\ the main way in which data about the physical
+twin gets to the virtual twin''~\cite{bergues2026sensing}. In a
+simulation-first deployment the same role is filled by synthetic sensors,
+but the architectural requirement is identical.
+
+Three OmniGraph publishers run continuously during a flight: \texttt{/clock}
+for ROS time, \texttt{/drone0/odom} for pose, and \texttt{/tf} for the
+transform tree, all bridged through the bundled
+\texttt{isaacsim.ros2.bridge-4.12.4} extension over
+\texttt{rmw\_fastrtps\_cpp}. The PID inner loop runs at 50\,Hz, above twice
+the dominant control bandwidth of small quadrotor stabilization loops,
+satisfying the Nyquist--Shannon condition that ``what you can actually
+reconstruct using a specific sampling rate are frequencies that are below
+half of your sampling rate''~\cite{bergues2026digitization} --- the
+curriculum's framing of the foundational result first formalized
+in~\cite{shannon1948communication}. The specific 50\,Hz figure is fixed by
+the Iris-class quadrotor's PID bandwidth requirements as canonicalized
+in~\cite{astrom2008feedback}, not by the curriculum, and matches the
+\texttt{/drone0/odom} publishing rate verified during Day~2 telemetry
+checks. \autoref{fig:scene} shows the data-center scene from which these
+sensor streams are sampled.
+
+\subsection{Middleware: FastAPI {SSE} Bridge with a Strict \{event\_type, payload\} Wire Format}
+\label{sec:design:middleware}
+
+Telemetry leaves the simulator host through a FastAPI Server-Sent Events
+(SSE) bridge that connects the OODA controller to the React operator
+dashboard. The middleware layer exists for the reason the curriculum gives
+it: to ``bridge physical infrastructure and virtual environments'' as the
+``connective tissue that makes the deployment of integrated digital twins
+possible''~\cite{bergues2026middleware}. The architectural requirement that
+distinguishes this kind of middleware from a thin transport is that every
+payload must carry its own context --- ``how do we make sure that the
+information that's flowing in any one of these threads is fully
+self-describing?'' is, per the same curriculum, the central design
+question~\cite{bergues2026interoperability}. Industry practice has converged
+on similar patterns at AI-factory scale: Schneider Electric's GB300 NVL72
+controls reference design integrates power, cooling, and facility systems
+with NVIDIA Mission Control through a unified operational interface
+specifically for OT/IT convergence~\cite{dcfschneider2025}, and live
+data-center digital-twin deployments are now demonstrated as ``3D
+operational dashboards, modeling AI training and inference loads, thermal
+and water-flow dynamics, and rack-level energy use''~\cite{dcfyoung2025dashboard}.
+
+Concretely, the bridge tails a JSONL event log and re-serves it on
+\texttt{:8100/events/stream}, with every event carrying the wire format
+\texttt{\{event\_type, payload\}}. Four event types are frozen:
+\texttt{thermal\_alert} (serialized \texttt{ThermalAlert}),
+\texttt{phase\_change} (from-state, to-state, reason, OODA cycle ID),
+\texttt{telemetry} (drone pose plus current aisle plus phase, emitted at
+0.5\,s cadence), and \texttt{agent\_diagnostic} (LLM agent state, with
+Day~8 fields nullable in the current scaffold). The schema is taken
+verbatim from the \texttt{omni.kit.livestream.messaging-1.1.1} Isaac Sim
+extension, the production NVIDIA Omniverse Visualization and Streaming
+(OVAS) message format. Inheriting the production schema is the single
+design choice that makes an eventual migration from SSE to Kit-based
+WebRTC a transport-only swap with zero application-layer changes.
 
 %% -----------------------------------------------------------------------------
 \section{Implementation}
