@@ -51,7 +51,6 @@ sections:
 # \fbox{FIG_<name>} in .tex is replaced with \includegraphics.
 figures:
   # Short form — defaults width=\linewidth:
-  scene: "docs/screenshots/day4_wide.png"
   hover: "figures/hover_trajectory.png"
 
   # Long form with custom width:
@@ -62,6 +61,10 @@ figures:
   dashboard:
     path: "figures/dashboard_screenshot.png"
     width: "\\textwidth"
+
+  scene_overview:
+    path: "figures/scene_overview.png"
+    width: "\\linewidth"
 
 # --- Misc string placeholders (optional) ---
 # Available as \textit{<key>} markers. Useful for one-line summaries,
