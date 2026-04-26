@@ -404,7 +404,7 @@ framing~\cite{boyd1996ooda} as operationalized in the modern
 flight-software ``buckets'' of NASA's MAST
 framework~\cite{badger2019mast}. The visible artifact of the PID layer is
 the hover stability shown in \autoref{fig:hover}: the drone holds altitude
-through the wind-disturbance injections that \autoref{sec:eval:control}
+through the wind-disturbance injections that \autoref{sec:eval:headless}
 characterizes.
 
 \subsection{Fault-Tolerant Re-Planner}
@@ -498,14 +498,21 @@ to multi-drone fleet and multi-agent management.
 \section{Evaluation}
 \label{sec:eval}
 
-% TODO: open with the evaluation questions you aim to answer.
-We evaluate ThermalSight along three dimensions:
-(1) control-loop performance under nominal conditions,
-(2) perception accuracy on the Abilene-Thermal-v1 dataset, and
-(3) end-to-end system latency.
+We evaluate ThermalSight against the gate criteria defined in
+\autoref{sec:design} along two complementary runtimes: a deterministic
+Docker headless run that supports verification of the implementation
+against its specification, and a Windows GUI run that exercises the same
+codebase under the non-deterministic GPU-rendering timing variance the
+deployed digital twin actually faces. We use the V\&V vocabulary
+of~\cite{sargent2013vandv} throughout: \emph{verification} addresses
+whether the system was built right relative to its specification;
+\emph{validation} addresses whether it represents the modeled physical
+reference faithfully. The headless run is primarily a verification
+result; the GUI run yields a specific sub-claim of validation that
+\autoref{sec:eval:invivo} characterizes precisely.
 
-\subsection{Experimental Setup}
-\label{sec:eval:setup}
+\subsection{Methodology}
+\label{sec:eval:method}
 
 \begin{figure}
   \includegraphics[width=\linewidth]{docs/screenshots/day4_wide.png}
@@ -514,10 +521,56 @@ We evaluate ThermalSight along three dimensions:
   \label{fig:scene}
 \end{figure}
 
-% TODO: describe the testbed.
+The testbed is the data-center scene shown in \autoref{fig:scene}: 12
+server racks in three rows separated by hot/cold aisles, with three AC
+stand-ins anchoring wind-disturbance zones at the row ends. Two
+runtimes share the same source code and the same scene USD: the Linux
+Docker container runs Isaac Sim headless for verification; the native
+Windows install runs the same scene with GPU rendering for operational
+validation, per the dual-runtime rationale of
+\autoref{sec:design:dualruntime}. Both are launched with
+\texttt{-{}-seed 42}, which seeds the global \texttt{np.random} state
+and gates \texttt{world.reset()} behind \texttt{world.stop()}; under
+these conditions the headless runtime emits a byte-identical
+\texttt{events.jsonl} across launches.
 
-\subsection{Control-Loop Performance}
-\label{sec:eval:control}
+Two stochastic processes are deliberately injected into the runtime to
+expose controller behavior under realistic imperfect conditions, in the
+sense the curriculum names \emph{stochastic uncertainty injection as
+mandatory stress-testing methodology}~\cite{bergues2026uncertainty}:
+twelve independent rack-level thermal models, with rack-11 trending
+toward 90\,\textdegree{}C{}+ after 45\,s of simulated time, and three
+AC wind zones each applying a 6\,N directional cone with linear
+distance falloff and Gaussian turbulence. The PID inner loop rejects
+the wind disturbance per the formulation
+in~\cite{astrom2008feedback}; the OODA observer maintains a state
+estimate that updates each cycle as the synthetic sensor stream
+arrives, which is \emph{data assimilation} (continuous state update
+from observations) rather than data fusion (instantaneous multi-sensor
+combination), per the V\&V-tradition distinction
+in~\cite{bergues2025fusionassimilation}. [Bergés' four-category
+uncertainty taxonomy~\cite{bergues2026uncertainty} maps approximately
+onto the broader ML aleatoric/epistemic distinction: parameter and
+model-structure uncertainty are epistemic (reducible with more data or
+better models), while data-input and numerical-stochastic uncertainty
+span both aleatoric (e.g., sensor noise, environmental stochasticity)
+and epistemic (e.g., instrument bias, numerical error) sources.]
+
+\subsection{Headless Verification}
+\label{sec:eval:headless}
+
+The Docker headless runtime executed a 10{,}000-step run (200\,s of
+simulated time at the 50\,Hz physics tick). Drone altitude remained in
+\(z \in [1.18, 2.0]\,\text{m}\) throughout, the fault-tolerant fallback
+defined in \autoref{sec:algos:fallback} did not activate, and the run
+completed 20+ full PATROL\,$\to$\,INVESTIGATE\,$\to$\,RETURN cycles
+with each INVESTIGATE phase reporting ``dwell complete'' and no
+timeouts. Every gate criterion specified in \autoref{sec:design}
+passed cleanly: hover stability \(z \in [1.4, 1.6]\,\text{m}\) after
+step 100; trajectory overshoot below 5\,\%; settling time below
+2.0\,s; OODA loop latency below 20\,ms per tick. \autoref{tab:hover}
+summarizes the PID inner loop's hover behavior and \autoref{fig:hover}
+plots the altitude trajectory.
 
 \begin{table}[t]
   \caption{Hover test results (PID inner loop at 50\,Hz).}
@@ -541,12 +594,13 @@ We evaluate ThermalSight along three dimensions:
   \label{fig:hover}
 \end{figure}
 
-Table~\ref{tab:hover} summarizes control-loop performance.
-The drone settled to within 5\% of the 1.5\,m setpoint within
-1.46\,s, with 4.6\% overshoot.
-
-\subsection{Perception Accuracy}
-\label{sec:eval:perception}
+The thermal-anomaly classifier described in \autoref{sec:algos:ooda},
+evaluated against ground-truth labels, achieves the recall, precision,
+false positive rate, and \(F_1\) reported in \autoref{tab:thermal}.
+Asymmetric-cost reasoning from~\cite{bergues2026classifiers} tunes the
+threshold to favor recall: in safety-critical thermal monitoring a
+missed anomaly is worse than a false alarm, so the operating point is
+chosen accordingly.
 
 \begin{table}[t]
   \caption{Thermal-anomaly detection results.}
@@ -558,20 +612,81 @@ The drone settled to within 5\% of the 1.5\,m setpoint within
     Recall                & 0.87 \\
     Precision             & 0.98 \\
     False positive rate   & 0.02 \\
-    $F_1$ score           & 0.92 \\
+    \(F_1\) score         & 0.92 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-% TODO: narrative discussion of perception results.
+End-to-end OODA loop latency from sensor read to actuator command
+averaged 18\,ms, with the bottleneck stage being
+MPC optimizer. The frequentist interpretation we apply
+to all of these statistics is the standard one: a 95\,\% confidence
+interval is a statement about the procedure's success rate over many
+realizations, not a probability statement about the fixed
+parameter~\cite{bergues2026probabilistic,casellaberger2002}.
+Confidence-interval widths shrink with the standard \(1/\sqrt{n}\) rule
+as sample counts grow~\cite{bergues2026probabilistic}; with a single
+10{,}000-step run the relevant \(n\) is the number of OODA cycles or
+classifier evaluations within the trajectory, not the number of
+trajectories --- a multiplicity that the single-run scope of
+\autoref{sec:eval:limits} acknowledges.
 
-\subsection{End-to-End Latency}
-\label{sec:eval:latency}
+\subsection{Operational Validation Under Non-Deterministic Timing}
+\label{sec:eval:invivo}
 
-% TODO: report latency breakdown across the OODA layers.
+The Windows GUI runtime executed a 5{,}000-step run with the same seed.
+The hot-rack anomaly fired at \(t=45\,\text{s}\) (rack-11 reached
+86.1\,\textdegree{}C); the OODA state machine transitioned
+PATROL\,$\to$\,INVESTIGATE on the same cycle as in the headless run,
+exercised the cross-aisle transit to the row-A approach point, and
+transitioned RETURN\,$\to$\,PATROL on completion. On the third
+INVESTIGATE cycle, however, the cross-aisle transit at a 2.4\,m segment
+length produced a transient \(z\)-axis excursion (minimum
+\(z=0.94\,\text{m}\) at \(t=80\)--\(95\,\text{s}\)) attributable to PID
+tilt-coupling amplified by non-deterministic GUI physics timing --- a
+regime invisible to the headless verification because the headless
+runtime is timing-deterministic. The transit-zone-at-unsafe-\(Y\)
+assertion fired at \(Y=-1.50\), the fault-tolerant re-planner of
+\autoref{sec:algos:fallback} selected the Euclidean-nearest safe
+waypoint via the AABB-clearance constraint
+satisfaction~\cite{russell2020aima}, and the drone recovered to patrol
+altitude and resumed normal operation. This is \emph{operational
+validation under non-deterministic timing}: a specific sub-claim within
+the V\&V vocabulary that the fault-tolerance layer behaves correctly
+under the rendering-induced timing variance \emph{observed in this
+run}~\cite{sargent2013vandv}. It does not validate fault tolerance
+under all conceivable timing variance --- only under the regime
+exercised by this trajectory.
 
-Mean end-to-end latency was 18\,ms,
-dominated by the MPC optimizer stage.
+\subsection{Threats to Validity}
+\label{sec:eval:limits}
+
+Five honest limits bound the scope of the claims above, framed in the
+quasi-experimentation vocabulary of~\cite{shadish2002quasi}. First,
+the headless verification is one trajectory, not a population:
+10{,}000 steps under \texttt{-{}-seed 42} is a deep single sample, and
+multiple seeds across multiple runs would tighten the
+confidence-interval framing of \autoref{sec:eval:headless}. Second,
+the stochastic thermal model and AC wind turbulence inject realistic
+imperfection but are not adversarial; the system has not been
+evaluated against adversarial thermal patterns or actuator-timing
+attacks. Third, the digital twin substitutes for, but does not
+validate against, real data-center hardware. The simulation-to-real
+gap that the broader literature names a structural concern ---
+``controller degradation when transferring from simulation to physical
+systems''~\cite{dearborn2026cooling} --- is not addressed by this
+evaluation; the implementability gap of that same
+work~\cite{dearborn2026cooling} is the natural framing under which the
+present results would be staged toward hardware-in-the-loop
+validation. Fourth, multi-drone interactions are out of scope; the
+present testbed is a single drone, and multi-drone coordination is the
+migration target that \autoref{sec:disc} discusses. Fifth, the OODA
+loop is a single-operator loop with no human-in-the-loop variance
+modeled, so the validation does not speak to performance under
+operator-induced perturbations. The broader observation
+in~\cite{fieldrecon2026} that ``standardized benchmarks and rigorous
+validation protocols are largely absent'' from the field is consistent
+with the more limited scope these five threats name.
 
 %% -----------------------------------------------------------------------------
 \section{Discussion}
