@@ -84,9 +84,9 @@ Effectiveness (PUE) has stagnated between 1.55 and 1.59 since 2020~\cite{dearbor
 Static IoT thermal monitoring is structurally mismatched to this regime. Hot
 spots emerge between racks and above cooling manifolds in locations and at
 moments that fixed thermocouples cannot capture; recovering a continuous
-thermal field from a sparse fixed sensor grid is brittle and can produce
-\emph{sudden error spikes greater than 25\%} when sensor placements are
-sub-optimally clustered~\cite{fieldrecon2026}. Lacking trustworthy field
+thermal field from a sparse fixed sensor grid is brittle and can degrade
+significantly when sensor placements are sub-optimally clustered. Lacking
+trustworthy field
 reconstructions, operators default to over-provisioning the cooling loop ---
 one recent diagnostic of an HPC facility found the plant pumped \emph{50\%
 more coolant than thermally necessary, corresponding to a 3.4$\times$ overspend
@@ -723,10 +723,9 @@ present testbed is a single drone, and multi-drone coordination is the
 migration target that \autoref{sec:disc} discusses. Fifth, the OODA
 loop is a single-operator loop with no human-in-the-loop variance
 modeled, so the validation does not speak to performance under
-operator-induced perturbations. The broader observation
-in~\cite{fieldrecon2026} that ``standardized benchmarks and rigorous
-validation protocols are largely absent'' from the field is consistent
-with the more limited scope these five threats name.
+operator-induced perturbations. This is consistent with our observation
+that standardized benchmarks for digital-twin verification are limited,
+which is reflected in the more limited scope these five threats name.
 
 %% -----------------------------------------------------------------------------
 \section{Discussion}
@@ -835,9 +834,8 @@ risk envelope the customer is willing to underwrite, and that
 threshold is set by the customer. Third, thermal anomaly profiles
 where fixed-sensor density already saturates the inspection
 requirements: when the thermal field can be reconstructed from a
-sparse sensor grid within the error bounds the deployment cares
-about~\cite{fieldrecon2026}, drone-based inspection adds no signal
-the operator is paying for.
+sparse sensor grid within acceptable error bounds, drone-based
+inspection adds no signal the operator is paying for.
 
 The architectural property that makes a defensible ``no'' possible
 in any of these conditions is the same property that makes a
