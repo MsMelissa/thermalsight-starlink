@@ -1,0 +1,81 @@
+# paper_config.yaml — maps project state to paper sections.
+# Place this at <project-root>/paper/paper_config.yaml.
+# See references/placeholder-conventions.md for full marker grammar.
+
+# --- Paper metadata ---
+title: "ThermalSight: Autonomous Thermal Monitoring of Data Centers via Drone Digital Twins"
+project_name: "ThermalSight"
+author: "Mel Torres"
+affiliation: "Carnegie Mellon University"
+email: "mel@helioviews.ai"
+
+# Path to the main .tex file, relative to project root.
+tex_file: "paper/paper.tex"
+
+# --- Numeric placeholders ---
+# Each section block points at a data file (.npz or .json) and defines
+# named expressions that become available as \textit{<name>} markers in .tex.
+sections:
+
+  results.control:
+    data: "results/hover_test.npz"        # expects keys like z, thrust, time
+    fields:
+      # Long form with custom format:
+      hover_mean_z:
+        expr: "mean(z[100:])"
+        format: "%.2f"
+      overshoot_pct:
+        expr: "100 * (max(z) - 1.5) / 1.5"
+        format: "%.1f"
+      # Short form (default format %.2f):
+      settling_time: "first_index(abs(z - 1.5) < 0.075) / 50.0"
+      ss_error: "abs(mean(z[-100:]) - 1.5)"
+
+  results.thermal:
+    data: "results/thermal_detection.json"  # expects keys tp, fp, fn, tn
+    fields:
+      recall: "tp / (tp + fn)"
+      precision: "tp / (tp + fp)"
+      fpr: "fp / (fp + tn)"
+      f1: "2 * (tp/(tp+fp)) * (tp/(tp+fn)) / ((tp/(tp+fp)) + (tp/(tp+fn)))"
+
+  results.latency:
+    data: "results/latency.json"
+    fields:
+      e2e_latency_ms:
+        expr: "mean_e2e_ms"
+        format: "%.0f"
+      latency_bottleneck: "bottleneck_stage"   # string passthrough, no format
+
+# --- Figure placeholders ---
+# \fbox{FIG_<name>} in .tex is replaced with \includegraphics.
+figures:
+  # Short form — defaults width=\linewidth:
+  scene: "docs/screenshots/day4_wide.png"
+  hover: "figures/hover_trajectory.png"
+
+  # Long form with custom width:
+  architecture:
+    path: "figures/system_arch.pdf"
+    width: "\\textwidth"
+
+# --- Misc string placeholders (optional) ---
+# Available as \textit{<key>} markers. Useful for one-line summaries,
+# contribution descriptions, etc.
+strings:
+  project_name: "ThermalSight"
+  one_line_summary: "autonomous thermal anomaly detection in data centers"
+  num_experiments: "12"
+  headline_result: "87\\% recall at 2\\% false-positive rate"
+  contribution_1_summary: "three-layer OODA architecture (PID, MPC, NeMo)"
+  contribution_1_metric: "sub-20ms control latency"
+  contribution_2_summary: "thermal anomaly detector"
+  contribution_2_dataset: "Abilene TX synthetic scenes"
+  artifact_name: "ThermalSight"
+  artifact_url: "github.com/HelioViews/thermalsight"
+  primary_language: "Python"
+  loc_total: "~4,500"
+  framework_1: "Isaac Sim 5.1.0"
+  framework_2: "Pegasus v5.1.0"
+  dataset_name: "Abilene-Thermal-v1"
+  scene_description: "12 server racks in 3 aisles with AC wind zones"
