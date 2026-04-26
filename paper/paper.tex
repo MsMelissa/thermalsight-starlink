@@ -714,8 +714,8 @@ with the more limited scope these five threats name.
 \section{Discussion}
 \label{sec:disc}
 
-\subsection{Measurement-Driven Geometry}
-\label{sec:disc:geometry}
+\subsection{Pros}
+\label{sec:disc:pros}
 
 The dual-runtime verification of \autoref{sec:eval} rests on a
 geometry correction we did not anticipate at design time. The
@@ -752,64 +752,42 @@ specification); it is also the precondition under which the
 because the gate criteria assume the collision and visual geometries
 coincide.
 
-\subsection{Foundational Model Generality}
-\label{sec:disc:generality}
+The dual-runtime pattern of \autoref{sec:design:dualruntime}
+separates reproducibility from fidelity: Docker headless CI gives
+deterministic seeded replay, while Windows GUI gives operator-facing
+visual validation. Aisle-aware routing with exit-node enforcement
+produces deterministic paths under normal conditions, and the
+fault-tolerant fallback of \autoref{sec:algos:fallback} provides
+recoverable behavior under timing variance --- validated in vivo by
+the third INVESTIGATE-cycle activation of \autoref{sec:eval:invivo}.
+The \texttt{\{event\_type, payload\}} wire format adopted in
+\autoref{sec:design:middleware} was chosen pre-emptively to match
+the \texttt{omni.kit.livestream.messaging} schema, which makes the
+planned Kit App Streaming migration a transport swap rather than an
+application rewrite.
 
-The architecture documented in \autoref{sec:algos} was designed as a
-foundational inspection-loop substrate, not as a thermal-specific
-solution. The PATROL\,$\to$\,INVESTIGATE\,$\to$\,RETURN state machine,
-the four classical layers, and the OODA decomposition were chosen
-specifically because they compose into a domain-agnostic substrate
-that other practitioners can repurpose for different inspection
-tasks. The thermal-MPC cost function and the ASHRAE-grounded
-threshold classifier are the domain instantiation; the substrate
-beneath them is the contribution we expect to be reused. The
-project's own documentation positions the codebase as a foundation
-codebase for downstream work, which is consistent with this design
-intent rather than a retroactive re-framing.
+\subsection{Cons / Limitations}
+\label{sec:disc:cons}
 
-Two lineages support this design choice. Brooks's subsumption
-architecture~\cite{brooks1986subsumption} established the precedent
-that layered, recomposable robotic decision systems can be built so
-that lower behavioral layers operate independently of higher ones,
-which is what makes them substitutable across tasks. In software,
-the design-patterns program of Gamma et al.~\cite{gamma1994patterns}
-formalized the contention that reusable architecture is intentional
---- it does not emerge from a single application's needs but from
-explicit design for substitution of variable parts. Our four-layer
-stack honors both: the PID inner loop, MPC layer, and OODA state
-machine are the substrate; the domain-specific cost function and
-threshold are the variable parts. The hierarchical-hybrid framing the
-curriculum provides~\cite{bergues2026agenticsystems} is the
-contemporary formulation of the same composition principle for
-agentic systems.
-
-Two cohort teammates independently applied the substrate to bridge
-and terrain inspection tasks; their work is described here from the
-author's perspective with the teammates' permission and review, as
-illustrative of the substrate's design-for-reuse property --- not from
-independent documentation. Teammate A applied the substrate to
-structural anomaly detection on a bridge: same simulator dynamics
-(quadrotor in 3D space, sensor sweep, anomaly detection,
-return-to-base), different domain task (structural anomaly vs.\
-thermal anomaly). Teammate B applied it to terrain inspection for a
-pre-build site survey: same substrate, different operational
-objective (terrain classification vs.\ operational monitoring).
-These applications are anecdotal demonstrations rather than
-controlled transfer experiments --- they evidence that the substrate
-composes for related inspection tasks, not that the substrate's
-transferability has been formally characterized. They are evidence
-the design intent held in two adjacent cases.
-
-The interpretability commitment of \autoref{sec:algos} is the
-precondition that makes this kind of recomposition possible. Opaque
-end-to-end policies could not have been recomposed across the three
-domains, because their behavior would not have been separable into
-``substrate'' and ``domain instantiation'' --- those are properties
-of interpretable layered systems. This is the architectural
-counterpart to Rudin's argument~\cite{rudin2019blackbox}: intrinsic
-interpretability is the property that lets layers be reused, not
-just inspected.
+Five honest limitations bound the scope of what this work claims.
+First, the testbed is a single drone; multi-drone coordination is
+deferred to \autoref{sec:future}. Second, MDL shader-resolution
+warnings under the Windows runtime are cosmetic but unaddressed ---
+several NVIDIA Data Center Asset Pack materials emit module
+resolution errors that the rendering pipeline silently substitutes,
+without affecting physics, OODA logic, or test results. Third,
+cross-aisle transit at 2.4\,m segment length can induce transient
+\(z\)-axis excursion under GUI timing (PID tilt-coupling amplified
+by non-deterministic GPU-rendered physics step variance); the
+fault-tolerant fallback recovers, but the root cause is not fixed.
+Fourth, the thermal field is stochastic simulation, not real sensor
+data --- the ``real measurements'' requirement is met via ROS 2 topic
+schema compatibility, not actual hardware. Fifth, Isaac Sim 5.1's
+removal of the browser-streaming extension forced the split-process
+rendering architecture documented in \autoref{sec:design:dualruntime};
+the planned Kit App Streaming migration sidesteps this constraint,
+but the current implementation still requires the dual-runtime
+pattern.
 
 \subsection{Conditions Under Which the Trade Is Unfavorable}
 \label{sec:disc:trade}
@@ -859,37 +837,59 @@ field. The four interpretable decision-making algorithms of \autoref{sec:algos} 
 that vocabulary --- and the same vocabulary is what surfaces the three
 conditions above.
 
-\subsection{Rule-Based vs.\ Learned-Policy Rationale}
+\subsection{Design Tradeoffs}
 \label{sec:disc:rulebased}
 
-The OODA state machine and the four classical layers below it are
-deliberate choices over a learned end-to-end policy. The rationale
-inherits from the same V\&V discipline that governs
-\autoref{sec:eval}~\cite{sargent2013vandv}: the implementation can
-be verified against an explicit specification only if the
-specification is itself explicit. Boyd's perceive-reason-act
-framing~\cite{boyd1996ooda} gives the OODA loop's specification in
-four named phases. The PID inner loop's specification is the cost
-function and the gain matrix~\cite{astrom2008feedback}. The
-fault-tolerant fallback's specification is the constraint-satisfaction
-problem over the safe-node graph~\cite{russell2020aima}. None of
-these specifications would survive if the OODA loop were replaced
-by a learned policy whose decisions are emergent properties of
-training data rather than properties of an explicit decision rule.
+Three design choices in this work are non-trivial deliberations the
+paper should make explicit. First, the rule-based OODA state machine
+and the four classical algorithms below it were chosen over a
+learned end-to-end policy. The rationale inherits from the same V\&V
+discipline that governs \autoref{sec:eval}~\cite{sargent2013vandv}:
+the implementation can be verified against an explicit specification
+only if the specification is itself explicit. Boyd's
+perceive-reason-act framing~\cite{boyd1996ooda} gives the OODA
+loop's specification in four named phases. The PID inner loop's
+specification is the cost function and the gain
+matrix~\cite{astrom2008feedback}. The fault-tolerant fallback's
+specification is the constraint-satisfaction problem over the
+safe-node graph~\cite{russell2020aima}. None of these specifications
+would survive if the OODA loop were replaced by a learned policy
+whose decisions are emergent properties of training data rather than
+properties of an explicit decision rule. The cross-aisle PID
+tilt-coupling event of \autoref{sec:eval:invivo} grounds this
+rationale empirically: the event was diagnosable --- and recoverable
+--- precisely because every layer's behavior was inspectable. The
+fallback fired because the transit-zone-at-unsafe-\(Y\) assertion
+was an explicit precondition, not a learned heuristic; the recovery
+path was the Euclidean-nearest-safe-node solution to an explicit
+constraint set. A learned policy might have produced an equivalent
+recovery, but it would not have produced an equivalent post-event
+understanding of why recovery was appropriate --- and the post-event
+understanding is the load-bearing property of safety-critical
+operation, not the recovery itself.
 
-The cross-aisle PID tilt-coupling event of \autoref{sec:eval:invivo}
-grounds this rationale empirically. The event was diagnosable --- and
-recoverable --- precisely because every layer's behavior was
-inspectable. The fallback fired because the
-transit-zone-at-unsafe-\(Y\) assertion was an explicit precondition,
-not a learned heuristic; the recovery path was the
-Euclidean-nearest-safe-node solution to an explicit constraint set,
-not the output of a controller whose internal structure would have
-required separate inspection to interpret. A learned policy might
-have produced an equivalent recovery, but it would not have produced
-an equivalent post-event understanding of why recovery was
-appropriate --- and the post-event understanding is the load-bearing
-property of safety-critical operation, not the recovery itself.
+Second, the MPC layer is implemented over
+\texttt{scipy.optimize.minimize} rather than as a reinforcement-learning
+controller. The choice is deterministic reproducibility: a
+scipy-based MPC produces bit-identical solutions for identical
+thermal-state inputs, which is what makes the byte-identical
+\texttt{events.jsonl} replay of \autoref{sec:eval:headless} possible.
+An RL controller would introduce stochastic policy outputs that
+would defeat the seeded replay protocol. The cost is that scipy MPC
+is less expressive than an RL controller for thermal regimes the
+cost function does not explicitly model; that is acceptable for this
+work and is named as a Cons-section limitation in
+\autoref{sec:disc:cons}.
+
+Third, the \texttt{\{event\_type, payload\}} wire format was adopted
+pre-emptively to match the \texttt{omni.kit.livestream.messaging}
+schema rather than as ad-hoc JSON tailored to the current React
+dashboard. The cost is that the wire format is more rigid than what
+a one-off dashboard would require. The benefit is that the planned
+Kit App Streaming migration to WebRTC data channel is a transport
+swap with zero application-layer changes --- the same cost-benefit
+calculation that informed the \autoref{sec:design:middleware}
+middleware architecture.
 
 \subsection{Reproducibility Pathway}
 \label{sec:disc:reproducibility}
@@ -907,19 +907,13 @@ this prerequisite explicitly as a reproducibility commitment,
 paralleling the prerequisite-naming we did for the Isaac Sim 6.0
 migration in \autoref{sec:algos:agent}.
 
-\paragraph{Honest tradeoffs and open questions.}
-The work has limits beyond the threats to validity surfaced in
-\autoref{sec:eval:limits}. The single-drone testbed is the most
-visible scope constraint --- multi-drone fleet coordination is the
-migration target the \autoref{sec:algos:agent} forward path
-addresses. The MDL shader-resolution warnings under the Windows
-runtime are cosmetic, not load-bearing for the verification or
-operational-validation results, but they are unaddressed and
-documented as such. The open-source release of the codebase
-documents the dual-runtime startup commands so that the verification
-of \autoref{sec:eval:headless} can be reproduced from the project's
-HEAD without the operator-validation runtime; the operator-validation
-runtime requires the GPU-equipped Windows workstation.
+\paragraph{Open questions.}
+The cons enumerated in \autoref{sec:disc:cons} and the threats to
+validity surfaced in \autoref{sec:eval:limits} bound what this work
+claims today. The reproducibility pathway of
+\autoref{sec:disc:reproducibility} documents what an external party
+can re-execute. The forward extensions are the subject of
+\autoref{sec:future}.
 
 %% -----------------------------------------------------------------------------
 \section{Future Work}
