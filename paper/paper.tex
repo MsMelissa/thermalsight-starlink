@@ -314,14 +314,183 @@ design choice that makes an eventual migration from SSE to Kit-based
 WebRTC a transport-only swap with zero application-layer changes.
 
 %% -----------------------------------------------------------------------------
-\section{Implementation}
-\label{sec:impl}
+\section{Decision Algorithms}
+\label{sec:algos}
 
-% TODO: implementation details — languages, LoC, dependencies, deployment target.
-% Roughly 0.5-1 page.
+The four classical layers below were chosen to honor an architectural
+commitment to \emph{interpretable} models --- models whose structure,
+parameters, and decisions can be inspected directly rather than recovered
+post-hoc from an opaque substrate. The course curriculum that frames this
+work makes the substantive case in its own vocabulary: a model is
+interpretable when it ``is not so complex that I can't communicate with you
+about it''~\cite{bergues2026interpretability}, and the contrast it draws
+between physics-based models (where parameters \emph{mean} something
+physically) and ARMAX coefficients (where they don't) is the same contrast
+Rudin draws in the broader explainable-AI literature between intrinsic
+interpretability and post-hoc
+explanation~\cite{rudin2019blackbox,doshivelez2017rigorous,gunning2019xai}.
+The course doesn't use the phrase ``XAI''; the literature does. We use
+both: the substance from the course, the field-standard vocabulary from
+the literature. Each of the four classical layers in
+\autoref{sec:algos:mpc}--\autoref{sec:algos:fallback} is interpretable in
+this strict sense --- the MPC cost function and constraints are explicit,
+every OODA state transition is logged with its triggering rule, the
+fallback re-planner enumerates a constrained feasible set rather than
+overriding the controller from outside. \autoref{sec:algos:agent} then
+shows how an LLM agent can compose this interpretable substrate via
+tool-calls without breaking the property.
 
-The system is implemented in ~4,500 lines of Python,
-using Isaac Sim 5.1.0 and Pegasus v5.1.0.
+\subsection{Classical AI Layer 1: Model-Predictive Control}
+\label{sec:algos:mpc}
+
+The thermal layer of the OODA stack is a discrete-time MPC that minimizes
+the cost \(J_{\text{MPC}} = \sum_t (T_t - T_{\text{set}})^2 + R\,(\Delta q_t)^2\)
+subject to the rack thermal model and the cooling-actuator constraints,
+where \(T_{\text{set}} = 85^\circ\)C is the rack-temperature anomaly
+threshold and the second term penalizes large changes in the cooling rate
+\(q_t\)~\cite{borrelli2017predictive,rosolia2017lmpc,bergues2026mpcbuildings}.
+The optimization is solved on each INVESTIGATE-phase entry by
+\texttt{scipy.optimize.minimize}. The curriculum's MPC literature points
+toward industrial solvers --- IPOPT, CasADi, CPLEX, Gurobi,
+MOSEK~\cite{bergues2026mpcbuildings} --- and those are the right choices
+for building-scale MPC where prediction horizons span
+5--48~hours~\cite{bergues2026mpcbuildings}. Our problem is two orders of
+magnitude smaller along both axes: a single rack and a horizon measured in
+OODA cycles rather than hours. \texttt{scipy} clears this scale
+comfortably and removes a heavyweight solver from the dependency
+footprint, which matters more for us than the throughput a Gurobi-class
+solver would offer. The bang-bang thermostat baseline that MPC supersedes
+--- turning cooling on below \(T_{\text{set}}\) and off
+above~\cite{bergues2026predictbehavior} --- is the closest no-MPC
+comparison and the one we use to interpret \autoref{sec:eval}'s PUE
+measurements.
+
+\subsection{Classical AI Layer 2: Aisle-Aware Path Planning}
+\label{sec:algos:planning}
+
+Patrol routes are planned offline by a \texttt{WaypointRouter} that takes
+the rack-row geometry measured in Day~6's bounding-box probe and emits a
+sequence of waypoints constrained to the aisles between rows. The
+clearance check between any two consecutive waypoints uses an axis-aligned
+bounding box (AABB) test against the rack collision proxies --- the
+canonical formulation in~\cite{ericson2004collision} --- and additionally
+enforces exit-node constraints (the drone can only cross from one aisle to
+another at row ends) and transit-zone safety assertions (the drone never
+traverses a row at unsafe \(Y\)). The collision proxies themselves are
+derived from the bbox probe rather than guessed from rack USD origins, so
+the planner's geometric model matches the visual rack extents in the
+simulator's rendered scene.
+
+\subsection{Rule-Based Agent: OODA State Machine}
+\label{sec:algos:ooda}
+
+The OODA loop runs as an explicit three-state machine
+PATROL\,$\to$\,INVESTIGATE\,$\to$\,RETURN, with transitions driven by a
+binary thermal-anomaly classifier thresholded at \(T_{\text{set}}\) and a
+target-reach predicate on the patrol/investigate waypoints. This is the
+curriculum's \emph{indirect calibration} pattern in operation: rather than
+continuously retuning a continuous parameter, we ``classify the system
+state and switch between pre-calibrated model
+configurations''~\cite{bergues2026classifiers}, with each state binding
+the controller to a different waypoint set and a different MPC trigger
+condition. Every transition is logged with its triggering condition and
+OODA-cycle ID via the \texttt{phase\_change} event type defined in
+\autoref{sec:design:middleware}. Beneath the state machine runs the PID
+inner loop at 50\,Hz with the cost
+\(J_{\text{PID}} = \sum_t (\mathbf{p}_t - \mathbf{p}_{\text{ref}})^2 + \lambda \|\mathbf{u}_t\|^2\),
+the canonical feedback formulation from~\cite{astrom2008feedback}; the
+OODA pattern itself follows Boyd's perceive-reason-act
+framing~\cite{boyd1996ooda} as operationalized in the modern
+flight-software ``buckets'' of NASA's MAST
+framework~\cite{badger2019mast}. The visible artifact of the PID layer is
+the hover stability shown in \autoref{fig:hover}: the drone holds altitude
+through the wind-disturbance injections that \autoref{sec:eval:control}
+characterizes.
+
+\subsection{Fault-Tolerant Re-Planner}
+\label{sec:algos:fallback}
+
+When the planner detects that the drone is in a transit zone at unsafe
+\(Y\) --- typically because a phase transition arrived mid-traversal ---
+the fallback re-planner enumerates the set of safe nodes within the
+planner graph and chooses the Euclidean-nearest one whose connecting
+segment passes the AABB clearance test. This is constraint satisfaction
+over a known feasible set in the AIMA
+sense~\cite{russell2020aima}, not a black-box safety override that
+bypasses the controller. The fallback path is the mechanism the
+\autoref{sec:eval} fault-tolerance experiments characterize.
+
+\subsection{Agentic Substrate and Forward Path}
+\label{sec:algos:agent}
+
+The four classical layers above are the deterministic substrate on which
+an LLM agent composes higher-level decisions. The agent is a
+\emph{consumer} of the digital twin's tool surface, not part of the twin
+itself: it does not replace any of the layers; it consumes their
+interfaces as tools. Three tools
+cover the current scope: \texttt{get\_thermal\_readings} reads the rack
+thermal field that feeds the MPC layer in \autoref{sec:algos:mpc};
+\texttt{classify\_anomaly} wraps the threshold classifier that drives the
+state-machine transitions in \autoref{sec:algos:ooda}; and
+\texttt{lookup\_ashrae\_guideline} returns the ASHRAE
+TC~9.9~\cite{ashrae2021tc99} envelope rules that constrain the MPC cost
+function's setpoint and slack. The agent loop itself follows the ReAct
+pattern of~\cite{yao2023react} --- interleaving \emph{Thought},
+\emph{Action} (tool call), and \emph{Observation} steps until a terminal
+action --- built on the broader tool-calling formalism
+of~\cite{schick2023toolformer}.
+
+The architectural commitment here is the property the curriculum names a
+\emph{hierarchical hybrid}: ``policies at the bottom (hard real-time,
+certifiable, deterministic), ReAct at the top (slow, flexible,
+context-aware), with clear boundaries between
+them''~\cite{bergues2026agenticsystems}. The LLM does not freelance --- it
+selects within the constrained state space the rule-based scaffold below
+it has already enumerated. This is what Schneier names the ``Agentic AI
+Security Trilemma'' (``Fast, smart, secure; pick any
+two''~\cite{schneier2025agentic}); the curriculum's ethics module reframes
+the same problem in OODA terms, observing that AI agents that observe
+untrusted sources and act on physical actuators face a verification gap
+because ``models can't verify tool semantics, only
+syntax''~\cite{bergues2026ethics}. Our answer is to keep the layers below
+the agent interpretable by construction: an LLM operating on a tool
+surface of \texttt{get\_thermal\_readings},
+\texttt{classify\_anomaly}, and \texttt{lookup\_ashrae\_guideline} cannot
+achieve a syntactically valid action that produces a semantically wrong
+outcome, because the tool semantics themselves are explicit, logged, and
+externally inspectable. This is what makes the architecture
+\emph{defensible} for safety-critical deployment, not just functional, in
+Rudin's sense~\cite{rudin2019blackbox}.
+
+The deployment substrate for the agent is Nemotron Nano 30B served via
+the NVIDIA NIM API. The course curriculum's reasoning-model reference is
+Cosmos Reason2-8B~\cite{bergues2026agenticsystems}; we chose differently
+for three reasons. First, Nemotron Nano 30B is tuned for tool-calling ---
+the \texttt{get\_thermal\_readings} / \texttt{classify\_anomaly} /
+\texttt{lookup\_ashrae\_guideline} pattern requires reliable function
+calling with strict argument schemas, and Nemotron's instruction-tuning
+profile prioritizes that capability. Second, hosting through the NIM API
+keeps inference off the local GPU --- the RTX~4090 in our development
+environment stays dedicated to Isaac Sim physics and rendering with no
+VRAM contention from a co-resident model~\cite{nvidia2024nemotron}.
+Third, the choice is consistent with the rest of \autoref{sec:algos}:
+deliberate, justified, traceable. The classical substrate is
+interpretable; the agent above it is externally hosted and inspectable
+through API request/response logs rather than embedded in the same
+process as the controller. The substrate stays auditable by construction;
+the agent stays auditable by isolation.
+
+\paragraph{Status and forward path.} The ReAct loop implementation is
+paused, not abandoned. The release of NVIDIA Isaac Sim
+6.0~\cite{nvidia2026isaacsim6} unifies the development runtime to native
+Linux, eliminating the dual-runtime split documented in
+\autoref{sec:design:dualruntime} and the Python-version split that comes
+with it. The decision is to recreate the architecture cleanly under
+Isaac Sim 6.0's unified runtime --- the four classical layers documented
+in \autoref{sec:algos:mpc}--\autoref{sec:algos:fallback} are the
+validated substrate that migrates forward unchanged --- and then scale
+to multi-drone fleet and multi-agent management.
+\autoref{sec:disc} expands on the migration plan.
 
 %% -----------------------------------------------------------------------------
 \section{Evaluation}
